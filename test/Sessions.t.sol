@@ -50,7 +50,7 @@ contract SessionsTest is AfterbellFixture {
         uint256 valueBefore = _value(START_PRICE);
         vm.prank(relay);
         hook.halt();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         hook.poke();
 
         (int24 lower, int24 upper) = hook.baseRange();
@@ -79,7 +79,7 @@ contract SessionsTest is AfterbellFixture {
     function test_resumeStartsReopenWithDecayingSurgeFee() public {
         vm.prank(relay);
         hook.halt();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         skip(1 hours);
         _push(MarketStatus.REGULAR, START_PRICE);
 
@@ -102,7 +102,7 @@ contract SessionsTest is AfterbellFixture {
     function test_reopenRangeIsWiderThenTightens() public {
         vm.prank(relay);
         hook.halt();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         vm.prank(relay);
         hook.resume();
         hook.poke();
@@ -110,7 +110,7 @@ contract SessionsTest is AfterbellFixture {
         (int24 lower, int24 upper) = hook.baseRange();
         assertEq(upper - lower, 2 * 2040, "reopen width (2000 rounded up to the 60 spacing)");
 
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         skip(hook.reopenWindow() + 1);
         _push(MarketStatus.REGULAR, START_PRICE);
         hook.poke();
@@ -123,7 +123,7 @@ contract SessionsTest is AfterbellFixture {
     function test_gapIsNotArbitragedAtReopen() public {
         vm.prank(relay);
         hook.halt();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         skip(2 hours);
 
         uint256 newPrice = START_PRICE * 108 / 100; // news during the halt: +8%
@@ -140,17 +140,17 @@ contract SessionsTest is AfterbellFixture {
     }
 
     function test_closeThenOpenStartsReopen() public {
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         _push(MarketStatus.CLOSED, START_PRICE);
         hook.poke();
         assertEq(uint8(hook.lastMarketSession()), uint8(Session.CLOSED));
 
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         skip(2 days);
         _push(MarketStatus.OVERNIGHT, START_PRICE);
         hook.poke();
         assertEq(uint8(hook.currentSnapshot().session), uint8(Session.REOPEN));
-        assertEq(hook.reopenUntil(), block.timestamp + hook.reopenWindow());
+        assertEq(hook.reopenUntil(), vm.getBlockTimestamp() + hook.reopenWindow());
     }
 
     // ---------------------------------------------------------------------
@@ -163,7 +163,7 @@ contract SessionsTest is AfterbellFixture {
             Session.CLOSED,
             AfterbellConfig.SessionParams({enabled: false, fee: FEE_CLOSED, halfWidth: HW_CLOSED, driftTicks: 600})
         );
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         _push(MarketStatus.CLOSED, START_PRICE);
 
         vm.expectRevert(
@@ -180,7 +180,7 @@ contract SessionsTest is AfterbellFixture {
     }
 
     function test_closedSessionCanTradeWideAndExpensive() public {
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         _push(MarketStatus.CLOSED, START_PRICE);
         assertEq(_swapAndGetFee(true, 1e6), FEE_CLOSED);
         (int24 lower, int24 upper) = hook.baseRange();
@@ -209,7 +209,7 @@ contract SessionsTest is AfterbellFixture {
 
     function test_expiredReportHaltsTrading() public {
         IAfterbellOracle.MarketReport memory r = oracle.latestReport();
-        r.expiresAt = uint32(block.timestamp - 1);
+        r.expiresAt = uint32(vm.getBlockTimestamp() - 1);
         oracle.setReport(r);
         vm.expectRevert(
             _wrapped(IHooks.beforeSwap.selector, abi.encodeWithSelector(AfterbellHook.TradingHalted.selector))
@@ -218,7 +218,7 @@ contract SessionsTest is AfterbellFixture {
     }
 
     function test_zeroMidFallsBackToBidAskMidpoint() public {
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         uint256 newPrice = START_PRICE * 106 / 100;
         IAfterbellOracle.MarketReport memory r = oracle.latestReport();
         r.mid = 0;
@@ -245,7 +245,7 @@ contract SessionsTest is AfterbellFixture {
 
     function test_oracleRecoveryAfterStalenessStartsReopen() public {
         skip(hook.maxStaleness() + 1);
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         hook.poke(); // a keeper records the outage
         assertEq(uint8(hook.lastMarketSession()), uint8(Session.HALTED));
 

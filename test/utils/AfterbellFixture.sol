@@ -167,7 +167,7 @@ abstract contract AfterbellFixture is Test, Deployers {
     }
 
     function _skipReopen() internal {
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         skip(hook.reopenWindow() + 1);
         oracle.push(oracle.latestReport().marketStatus, uint256(uint192(oracle.latestReport().mid)), 10);
         hook.poke();

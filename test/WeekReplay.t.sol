@@ -117,8 +117,8 @@ contract WeekReplayTest is AfterbellFixture {
             path, "week,hodl,passive_vs_hodl,afterbell_vs_hodl,arb_passive,arb_afterbell,flow_passive,flow_afterbell\n"
         );
         Result[] memory results = new Result[](weeks_);
-        uint256 t0 = block.timestamp;
-        uint256 b0 = block.number;
+        uint256 t0 = vm.getBlockTimestamp();
+        uint256 b0 = vm.getBlockNumber();
 
         for (uint256 w; w < weeks_; w++) {
             uint256 snap = vm.snapshotState();
@@ -206,8 +206,8 @@ contract WeekReplayTest is AfterbellFixture {
 
             _moveTruePrice(step, day, minuteOfDay, status);
 
-            vm.warp(block.timestamp + STEP);
-            vm.roll(block.number + 1);
+            vm.warp(vm.getBlockTimestamp() + STEP);
+            vm.roll(vm.getBlockNumber() + 1);
 
             // Venue mirrors the halt of the underlying.
             if (halted && !hook.halted()) {

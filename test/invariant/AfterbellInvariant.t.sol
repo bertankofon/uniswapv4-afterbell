@@ -166,8 +166,8 @@ contract Handler is CommonBase, StdUtils {
 
     function passTime(uint256 secs, bool refreshOracle) external {
         secs = bound(secs, 1, 2 hours);
-        vm.warp(block.timestamp + secs);
-        vm.roll(block.number + 1 + secs / 12);
+        vm.warp(vm.getBlockTimestamp() + secs);
+        vm.roll(vm.getBlockNumber() + 1 + secs / 12);
         if (refreshOracle) _push();
     }
 

@@ -156,7 +156,7 @@ contract AfterbellHookTest is AfterbellFixture {
 
     function test_rangeWidensOvernight() public {
         _seed();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         _push(MarketStatus.OVERNIGHT, START_PRICE);
         hook.poke();
         (int24 lower, int24 upper) = hook.baseRange();
@@ -192,7 +192,7 @@ contract AfterbellHookTest is AfterbellFixture {
     function test_smallOracleMoveKeepsTheRange() public {
         _seed();
         (int24 lowerBefore,) = hook.baseRange();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
 
         // +0.5% is ~50 ticks, under the 120-tick regular drift threshold.
         _push(MarketStatus.REGULAR, START_PRICE * 1005 / 1000);
@@ -204,7 +204,7 @@ contract AfterbellHookTest is AfterbellFixture {
 
     function test_largeOracleMoveRecentresBeforeTheTrade() public {
         _seed();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
 
         uint256 newPrice = START_PRICE * 105 / 100; // +5%
         _push(MarketStatus.REGULAR, newPrice);
@@ -219,7 +219,7 @@ contract AfterbellHookTest is AfterbellFixture {
 
     function test_rebalancesAtMostOncePerBlock() public {
         _seed();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         _push(MarketStatus.REGULAR, START_PRICE * 105 / 100);
         _swapExactIn(true, 1e6);
         int24 anchor = hook.anchorTick();
@@ -228,7 +228,7 @@ contract AfterbellHookTest is AfterbellFixture {
         _swapExactIn(true, 1e6);
         assertEq(hook.anchorTick(), anchor, "second move in the same block waits");
 
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         _swapExactIn(true, 1e6);
         assertEq(hook.anchorTick(), _oracleTick(START_PRICE * 110 / 100), "applied next block");
     }
@@ -236,11 +236,11 @@ contract AfterbellHookTest is AfterbellFixture {
     function test_movingThePoolPriceDoesNotMoveTheRange() public {
         _seed();
         (int24 lowerBefore,) = hook.baseRange();
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
 
         // Push the pool price around with real trades; the oracle stays put, so the ranges stay put.
         _buyStock(50_000e6);
-        vm.roll(block.number + 1);
+        vm.roll(vm.getBlockNumber() + 1);
         _swapExactIn(true, 1e6);
 
         (int24 lowerAfter,) = hook.baseRange();
