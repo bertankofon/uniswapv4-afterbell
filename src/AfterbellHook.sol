@@ -2,44 +2,151 @@
 pragma solidity ^0.8.26;
 
 import {BaseHook} from "@openzeppelin/uniswap-hooks/src/base/BaseHook.sol";
+import {CurrencySettler} from "@openzeppelin/uniswap-hooks/src/utils/CurrencySettler.sol";
+import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
+import {IUnlockCallback} from "v4-core/src/interfaces/callback/IUnlockCallback.sol";
 import {Hooks} from "v4-core/src/libraries/Hooks.sol";
 import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
+import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
+import {TransientStateLibrary} from "v4-core/src/libraries/TransientStateLibrary.sol";
+import {TickMath} from "v4-core/src/libraries/TickMath.sol";
+import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
+import {Currency} from "v4-core/src/types/Currency.sol";
+import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/src/types/BeforeSwapDelta.sol";
 import {SwapParams, ModifyLiquidityParams} from "v4-core/src/types/PoolOperation.sol";
+import {LiquidityAmounts} from "v4-periphery/src/libraries/LiquidityAmounts.sol";
 
 import {IAfterbellOracle} from "./interfaces/IAfterbellOracle.sol";
+import {AfterbellConfig} from "./AfterbellConfig.sol";
+import {Session, SessionLib} from "./libraries/SessionLib.sol";
+import {OraclePriceLib} from "./libraries/OraclePriceLib.sol";
 
 /// @title AfterbellHook
 /// @notice Session-aware, curator-managed liquidity for a tokenized-equity pool.
-/// @dev Day-1 skeleton. One hook instance manages exactly one pool. All liquidity in that pool is owned by
-/// the hook: outside callers cannot add or remove liquidity directly and will instead go through the vault.
-/// The PoolManager skips a hook's own callbacks when the hook itself modifies liquidity
-/// (Hooks.sol `noSelfCall`), so the reverts below block outsiders only.
-contract AfterbellHook is BaseHook {
+///
+/// One hook instance manages exactly one pool and is also that pool's vault: LPs deposit both tokens and receive
+/// ERC20 shares; the hook owns every position in the pool. Outside callers cannot add or remove liquidity.
+///
+/// On every swap (and on a permissionless `poke`) the hook reads the oracle and decides the market session. When the
+/// session changes or the oracle has drifted away from the current range, it:
+///   1. removes its liquidity, which leaves the pool empty,
+///   2. moves the pool price to the oracle price with a zero-cost swap (nothing to trade against in an empty pool),
+///   3. re-adds a main range centred on the oracle price, sized for the session,
+///   4. puts whatever token is left over into a one-sided "limit" range just beyond the price.
+/// Because this runs inside `beforeSwap`, a trader who arrives after a price gap (overnight move, weekend, halt)
+/// trades against liquidity that is already at the new price, instead of picking off the old quotes.
+contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     using LPFeeLibrary for uint24;
     using PoolIdLibrary for PoolKey;
+    using StateLibrary for IPoolManager;
+    using TransientStateLibrary for IPoolManager;
+    using CurrencySettler for Currency;
+    using SafeERC20 for IERC20;
+
+    // ---------------------------------------------------------------------
+    // Types, errors, events
+    // ---------------------------------------------------------------------
+
+    /// @notice What the hook knows about the market at this moment.
+    struct Snapshot {
+        Session session; // effective session, REOPEN included
+        Session market; // session from the oracle and halt flag, never REOPEN
+        uint256 price; // 18-decimal quote per stock; 0 when HALTED
+        uint256 spreadBps; // quoted bid/ask spread
+        uint160 sqrtPriceX96; // oracle price in pool units
+        int24 tick; // tick of sqrtPriceX96
+    }
+
+    /// @notice A range the hook holds liquidity in. Its liquidity is read from the PoolManager.
+    struct Range {
+        int24 lower;
+        int24 upper;
+    }
+
+    enum Action {
+        POKE,
+        DEPOSIT,
+        WITHDRAW
+    }
 
     error MustUseDynamicFee();
     error PoolAlreadyBound();
+    error PoolNotBound();
+    error NotPoolInitializer();
+    error InvalidPoolTokens();
     error ExternalLiquidityNotAllowed();
+    error TradingHalted();
+    error SessionDisabled(Session session);
+    error PriceDeviation(int24 poolTick, int24 oracleTick);
+    error ZeroShares();
+    error AlreadyInitialized();
+    error NotInitialized();
+    error Slippage();
 
-    event PoolBound(PoolId indexed poolId);
+    event PoolBound(PoolId indexed poolId, bool stockIsCurrency0);
+    event SessionChanged(Session from, Session to);
+    event ReopenStarted(uint64 until);
+    event PriceMoved(uint160 fromSqrtPriceX96, uint160 toSqrtPriceX96);
+    event Rebalanced(
+        Session indexed session, int24 tick, int24 baseLower, int24 baseUpper, int24 limitLower, int24 limitUpper
+    );
+    event Deposit(address indexed sender, address indexed to, uint256 shares, uint256 amount0, uint256 amount1);
+    event Withdraw(address indexed owner, address indexed to, uint256 shares, uint256 amount0, uint256 amount1);
 
-    /// @dev Fees are in pips (1_000_000 = 100%). Flat placeholder until session-based fees are added.
-    uint24 public constant BASE_FEE = 3000;
+    // ---------------------------------------------------------------------
+    // Constants & immutables
+    // ---------------------------------------------------------------------
+
+    bytes32 internal constant BASE_SALT = bytes32(0);
+    bytes32 internal constant LIMIT_SALT = bytes32(uint256(1));
+
+    /// @dev Burned on the first deposit so the share price can never be reset from an empty vault.
+    uint256 public constant MIN_SHARES = 1000;
+    address internal constant DEAD = 0x000000000000000000000000000000000000dEaD;
 
     IAfterbellOracle public immutable oracle;
+    /// @notice The tokenized stock. The other pool token is the quote token.
+    address public immutable stockToken;
 
-    /// @notice The single pool this hook manages. Set once, when that pool is initialized.
+    // ---------------------------------------------------------------------
+    // State
+    // ---------------------------------------------------------------------
+
     PoolKey public poolKey;
     bool public isBound;
+    bool public stockIsCurrency0;
+    uint8 internal _decimals0;
+    uint8 internal _decimals1;
 
-    constructor(IPoolManager _poolManager, IAfterbellOracle _oracle) BaseHook(_poolManager) {
+    Range public baseRange;
+    Range public limitRange;
+
+    /// @notice Market session seen at the last observation. Used to detect reopenings.
+    Session public lastMarketSession;
+    /// @notice Session the current ranges were built for.
+    Session public positionSession;
+    /// @notice Oracle tick the current ranges were centred on.
+    int24 public anchorTick;
+    /// @notice End of the current reopen window (0 when none).
+    uint64 public reopenUntil;
+    uint64 internal _lastRebalanceBlock;
+
+    constructor(IPoolManager _poolManager, IAfterbellOracle _oracle, address _stockToken, address _venue)
+        BaseHook(_poolManager)
+        AfterbellConfig(_venue)
+        ERC20("Afterbell LP", "ABLP")
+    {
         oracle = _oracle;
+        stockToken = _stockToken;
     }
 
     function getHookPermissions() public pure override returns (Hooks.Permissions memory) {
@@ -61,17 +168,35 @@ contract AfterbellHook is BaseHook {
         });
     }
 
-    /// @dev The fee must be set per swap, so a static-fee pool is refused. The first pool initialized with this
-    /// hook becomes its pool; any later one is refused, since the vault's shares describe a single position.
-    function _beforeInitialize(address, PoolKey calldata key, uint160) internal override returns (bytes4) {
+    // ---------------------------------------------------------------------
+    // Hook callbacks
+    // ---------------------------------------------------------------------
+
+    /// @dev Only the venue can create the pool, so nobody can bind the hook to the wrong pair first. The fee must be
+    /// set per swap, so a static-fee pool is refused. One pool per hook: the vault's shares describe one position.
+    function _beforeInitialize(address sender, PoolKey calldata key, uint160) internal override returns (bytes4) {
+        if (sender != venue) revert NotPoolInitializer();
         if (!key.fee.isDynamicFee()) revert MustUseDynamicFee();
         if (isBound) revert PoolAlreadyBound();
+
+        address t0 = Currency.unwrap(key.currency0);
+        address t1 = Currency.unwrap(key.currency1);
+        if (t0 == address(0) || (t0 != stockToken && t1 != stockToken)) revert InvalidPoolTokens();
+
         poolKey = key;
         isBound = true;
-        emit PoolBound(key.toId());
+        stockIsCurrency0 = t0 == stockToken;
+        _decimals0 = IERC20Metadata(t0).decimals();
+        _decimals1 = IERC20Metadata(t1).decimals();
+        // Start as if coming back from a halt, so the first open session begins with a reopen window.
+        lastMarketSession = Session.HALTED;
+
+        emit PoolBound(key.toId(), stockIsCurrency0);
         return this.beforeInitialize.selector;
     }
 
+    /// @dev The PoolManager skips a hook's callbacks when the hook itself modifies liquidity (Hooks.sol, `noSelfCall`),
+    /// so this only ever blocks outsiders.
     function _beforeAddLiquidity(address, PoolKey calldata, ModifyLiquidityParams calldata, bytes calldata)
         internal
         pure
@@ -90,13 +215,471 @@ contract AfterbellHook is BaseHook {
         revert ExternalLiquidityNotAllowed();
     }
 
-    function _beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+    /// @dev Every swap: read the market, refuse to trade when halted or disabled, move liquidity if the market moved,
+    /// then price this swap for the session.
+    function _beforeSwap(address, PoolKey calldata key, SwapParams calldata, bytes calldata)
         internal
-        pure
         override
         returns (bytes4, BeforeSwapDelta, uint24)
     {
-        // OVERRIDE_FEE_FLAG tells the PoolManager to use this fee for this swap only.
-        return (this.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, BASE_FEE | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+        Snapshot memory s = _observe();
+        if (s.session == Session.HALTED) revert TradingHalted();
+        if (!_tradingEnabled(s)) revert SessionDisabled(s.session);
+
+        if (_needsRebalance(s)) _rebalance(key, s);
+
+        return
+            (this.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, _swapFee(s) | LPFeeLibrary.OVERRIDE_FEE_FLAG);
+    }
+
+    // ---------------------------------------------------------------------
+    // Vault: deposit / withdraw / poke
+    // ---------------------------------------------------------------------
+
+    /// @notice First deposit. Sets the share price; MIN_SHARES are burned.
+    /// @dev Send the two tokens roughly in the ratio the main range needs at the oracle price; any surplus waits in
+    /// the one-sided limit range until trades rebalance it.
+    function depositInitial(uint256 amount0, uint256 amount1, address to) external returns (uint256 shares) {
+        _checkLP();
+        if (!isBound) revert PoolNotBound();
+        if (totalSupply() != 0) revert AlreadyInitialized();
+
+        uint256 total = Math.sqrt(amount0 * amount1);
+        if (total <= MIN_SHARES) revert ZeroShares();
+        shares = total - MIN_SHARES;
+
+        IERC20(Currency.unwrap(poolKey.currency0)).safeTransferFrom(msg.sender, address(this), amount0);
+        IERC20(Currency.unwrap(poolKey.currency1)).safeTransferFrom(msg.sender, address(this), amount1);
+        _mint(DEAD, MIN_SHARES);
+        _mint(to, shares);
+        emit Deposit(msg.sender, to, shares, amount0, amount1);
+
+        poolManager.unlock(abi.encode(Action.POKE, bytes("")));
+    }
+
+    /// @notice Buys `shares` by paying the same fraction of everything the vault holds, in kind.
+    /// @dev No price is used to value the deposit (the Gamma 2024 lesson). Every amount is rounded up against the
+    /// depositor (the Bunni 2025 lesson).
+    function deposit(uint256 shares, uint256 max0, uint256 max1, address to)
+        external
+        returns (uint256 amount0, uint256 amount1)
+    {
+        _checkLP();
+        if (shares == 0) revert ZeroShares();
+        if (totalSupply() == 0) revert NotInitialized();
+
+        bytes memory result = poolManager.unlock(abi.encode(Action.DEPOSIT, abi.encode(msg.sender, shares, max0, max1)));
+        (amount0, amount1) = abi.decode(result, (uint256, uint256));
+
+        _mint(to, shares);
+        emit Deposit(msg.sender, to, shares, amount0, amount1);
+    }
+
+    /// @notice Burns `shares` for the same fraction of everything the vault holds, in kind. Open in every session,
+    /// halts included: LPs can always leave.
+    function withdraw(uint256 shares, uint256 min0, uint256 min1, address to)
+        external
+        returns (uint256 amount0, uint256 amount1)
+    {
+        if (shares == 0) revert ZeroShares();
+        bytes memory result =
+            poolManager.unlock(abi.encode(Action.WITHDRAW, abi.encode(msg.sender, shares, min0, min1, to)));
+        (amount0, amount1) = abi.decode(result, (uint256, uint256));
+        emit Withdraw(msg.sender, to, shares, amount0, amount1);
+    }
+
+    /// @notice Permissionless: lets a keeper apply session changes without waiting for a swap (for example, pull
+    /// liquidity at a halt or move it at the open). Does nothing if nothing is due.
+    function poke() external {
+        if (!isBound) revert PoolNotBound();
+        poolManager.unlock(abi.encode(Action.POKE, bytes("")));
+    }
+
+    function unlockCallback(bytes calldata data) external onlyPoolManager returns (bytes memory) {
+        (Action action, bytes memory params) = abi.decode(data, (Action, bytes));
+        PoolKey memory key = poolKey;
+
+        if (action == Action.POKE) {
+            Snapshot memory s = _observe();
+            if (_needsRebalance(s)) _rebalance(key, s);
+            return "";
+        }
+        if (action == Action.DEPOSIT) return _depositUnlocked(key, params);
+        return _withdrawUnlocked(key, params);
+    }
+
+    function _depositUnlocked(PoolKey memory key, bytes memory params) internal returns (bytes memory) {
+        (address payer, uint256 shares, uint256 max0, uint256 max1) =
+            abi.decode(params, (address, uint256, uint256, uint256));
+
+        Snapshot memory s = _observe();
+        if (s.session == Session.HALTED) revert TradingHalted();
+        _checkDeviation(key, s);
+
+        (uint256 amount0, uint256 amount1) = _inKind(key, shares, totalSupply(), true);
+        if (amount0 > max0 || amount1 > max1) revert Slippage();
+
+        IERC20(Currency.unwrap(key.currency0)).safeTransferFrom(payer, address(this), amount0);
+        IERC20(Currency.unwrap(key.currency1)).safeTransferFrom(payer, address(this), amount1);
+        _settleAll(key);
+        return abi.encode(amount0, amount1);
+    }
+
+    function _withdrawUnlocked(PoolKey memory key, bytes memory params) internal returns (bytes memory) {
+        (address owner, uint256 shares, uint256 min0, uint256 min1, address to) =
+            abi.decode(params, (address, uint256, uint256, uint256, address));
+
+        Snapshot memory s = _observe();
+        // When nobody can swap, nobody can have moved the pool price, so there is nothing to check.
+        if (s.session != Session.HALTED && _tradingEnabled(s)) _checkDeviation(key, s);
+
+        (uint256 out0, uint256 out1) = _inKind(key, shares, totalSupply(), false);
+        _burn(owner, shares);
+        if (out0 < min0 || out1 < min1) revert Slippage();
+
+        _settleAll(key);
+        IERC20(Currency.unwrap(key.currency0)).safeTransfer(to, out0);
+        IERC20(Currency.unwrap(key.currency1)).safeTransfer(to, out1);
+        return abi.encode(out0, out1);
+    }
+
+    /// @dev The in-kind amounts for `shares` out of `supply`: the liquidity added or removed in each range, plus the
+    /// same fraction of the idle tokens (fees just collected included). Deposits round up, withdrawals round down.
+    function _inKind(PoolKey memory key, uint256 shares, uint256 supply, bool isDeposit)
+        internal
+        returns (uint256 amount0, uint256 amount1)
+    {
+        (uint256 idle0, uint256 idle1) = _balances(key);
+        uint256 fees0;
+        uint256 fees1;
+        (amount0, amount1, fees0, fees1) = _scaleRanges(key, shares, supply, isDeposit);
+        if (isDeposit) {
+            amount0 += FullMath.mulDivRoundingUp(idle0 + fees0, shares, supply);
+            amount1 += FullMath.mulDivRoundingUp(idle1 + fees1, shares, supply);
+        } else {
+            amount0 += FullMath.mulDiv(idle0 + fees0, shares, supply);
+            amount1 += FullMath.mulDiv(idle1 + fees1, shares, supply);
+        }
+    }
+
+    /// @dev Adds (deposit) or removes (withdraw) `shares / supply` of each range's liquidity. Touching a range also
+    /// collects all its fees, which are returned separately so they can be shared out as idle tokens.
+    /// Deposits round the liquidity up, withdrawals round it down: the vault never loses to rounding.
+    function _scaleRanges(PoolKey memory key, uint256 shares, uint256 supply, bool isDeposit)
+        internal
+        returns (uint256 principal0, uint256 principal1, uint256 fees0, uint256 fees1)
+    {
+        (BalanceDelta principal, BalanceDelta fees) = _scaleRange(key, baseRange, BASE_SALT, shares, supply, isDeposit);
+        (BalanceDelta principalLimit, BalanceDelta feesLimit) =
+            _scaleRange(key, limitRange, LIMIT_SALT, shares, supply, isDeposit);
+        principal = principal + principalLimit;
+        fees = fees + feesLimit;
+
+        // Deposits owe principal (negative delta), withdrawals receive it (positive delta).
+        principal0 = _abs(principal.amount0());
+        principal1 = _abs(principal.amount1());
+        fees0 = uint128(fees.amount0());
+        fees1 = uint128(fees.amount1());
+    }
+
+    function _scaleRange(
+        PoolKey memory key,
+        Range memory r,
+        bytes32 salt,
+        uint256 shares,
+        uint256 supply,
+        bool isDeposit
+    ) internal returns (BalanceDelta, BalanceDelta) {
+        uint128 liquidity = _liquidityOf(key.toId(), r, salt);
+        if (liquidity == 0) return (BalanceDelta.wrap(0), BalanceDelta.wrap(0));
+
+        uint256 delta = isDeposit
+            ? FullMath.mulDivRoundingUp(liquidity, shares, supply)
+            : FullMath.mulDiv(liquidity, shares, supply);
+        return _modify(key, r, isDeposit ? int256(delta) : -int256(delta), salt);
+    }
+
+    function _abs(int128 x) internal pure returns (uint256) {
+        return uint256(uint128(x < 0 ? -x : x));
+    }
+
+    // ---------------------------------------------------------------------
+    // Market observation
+    // ---------------------------------------------------------------------
+
+    /// @dev Reads the oracle, applies the halt flag, detects reopenings, and returns the effective session.
+    function _observe() internal returns (Snapshot memory s) {
+        (Session market, uint256 price, IAfterbellOracle.MarketReport memory report) = _readMarket();
+
+        Session last = lastMarketSession;
+        if (market != last) {
+            if (SessionLib.isOpen(market) && (last == Session.CLOSED || last == Session.HALTED)) {
+                uint64 until = uint64(block.timestamp) + reopenWindow;
+                reopenUntil = until;
+                emit ReopenStarted(until);
+            }
+            lastMarketSession = market;
+            emit SessionChanged(last, market);
+        }
+
+        s = _snapshot(market, price, report);
+    }
+
+    /// @notice What the hook would see right now, without changing state.
+    function currentSnapshot() public view returns (Snapshot memory) {
+        (Session market, uint256 price, IAfterbellOracle.MarketReport memory report) = _readMarket();
+        return _snapshot(market, price, report);
+    }
+
+    function _readMarket()
+        internal
+        view
+        returns (Session market, uint256 price, IAfterbellOracle.MarketReport memory report)
+    {
+        report = oracle.latestReport();
+        (market, price) = SessionLib.classify(report, block.timestamp, maxStaleness);
+        if (halted) (market, price) = (Session.HALTED, 0);
+    }
+
+    function _snapshot(Session market, uint256 price, IAfterbellOracle.MarketReport memory report)
+        internal
+        view
+        returns (Snapshot memory s)
+    {
+        s.market = market;
+        s.session = (SessionLib.isOpen(market) && block.timestamp < reopenUntil) ? Session.REOPEN : market;
+        if (price != 0) {
+            s.price = price;
+            s.spreadBps = SessionLib.spreadBps(report, price);
+            s.sqrtPriceX96 = OraclePriceLib.toSqrtPriceX96(price, stockIsCurrency0, _decimals0, _decimals1);
+            s.tick = TickMath.getTickAtSqrtPrice(s.sqrtPriceX96);
+        }
+    }
+
+    function _onHaltChange(bool isHalted) internal override {
+        // Record the halt right away, so the first observation after `resume` starts a reopen window even if no
+        // swap or poke happened during the halt.
+        if (isHalted && lastMarketSession != Session.HALTED) {
+            emit SessionChanged(lastMarketSession, Session.HALTED);
+            lastMarketSession = Session.HALTED;
+        }
+    }
+
+    /// @dev During REOPEN the pool trades if the underlying market session is enabled.
+    function _tradingEnabled(Snapshot memory s) internal view returns (bool) {
+        if (s.session == Session.HALTED) return false;
+        Session active = s.session == Session.REOPEN ? s.market : s.session;
+        return effectiveParams(active).enabled;
+    }
+
+    // ---------------------------------------------------------------------
+    // Fees
+    // ---------------------------------------------------------------------
+
+    /// @notice The LP fee a swap would pay right now.
+    function currentFee() external view returns (uint24) {
+        return _swapFee(currentSnapshot());
+    }
+
+    /// @dev fee = the session's fee
+    ///          + during REOPEN, a surge that decays linearly to zero over the window
+    ///      and never less than half the quoted bid/ask spread: the pool should not quote tighter than the market it
+    ///      follows. The spread floor is capped by the venue's max fee for the session.
+    function _swapFee(Snapshot memory s) internal view returns (uint24 fee) {
+        Session base = s.session == Session.REOPEN ? s.market : s.session;
+        fee = effectiveParams(base).fee;
+
+        if (s.session == Session.REOPEN) {
+            uint24 surge = effectiveParams(Session.REOPEN).fee;
+            if (surge > fee) {
+                uint256 remaining = reopenUntil - block.timestamp;
+                if (remaining > reopenWindow) remaining = reopenWindow;
+                fee += uint24(uint256(surge - fee) * remaining / reopenWindow);
+            }
+        }
+
+        uint256 spreadFloor = s.spreadBps * 50; // half the spread; 1 bp = 100 pips
+        if (spreadFloor > fee) {
+            uint24 cap = _bounds[uint8(s.session)].maxFee;
+            fee = spreadFloor > cap ? cap : uint24(spreadFloor);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Rebalancing
+    // ---------------------------------------------------------------------
+
+    /// @dev Rebalance when: liquidity is deployed but should not be (halt, disabled session); liquidity should be
+    /// deployed but is not; the session changed; or the oracle moved `driftTicks` away from the range centre.
+    /// At most once per block. Pool price is deliberately not a trigger: only the oracle can move the ranges, so
+    /// pushing the pool price around cannot make the hook do anything.
+    function _needsRebalance(Snapshot memory s) internal view returns (bool) {
+        if (_lastRebalanceBlock == block.number) return false;
+
+        PoolId id = poolKey.toId();
+        bool deployed = _liquidityOf(id, baseRange, BASE_SALT) > 0 || _liquidityOf(id, limitRange, LIMIT_SALT) > 0;
+        bool active = _tradingEnabled(s) && totalSupply() > 0;
+
+        if (!active) return deployed;
+        if (!deployed) return true;
+        if (s.session != positionSession) return true;
+
+        int24 drift = s.tick - anchorTick;
+        if (drift < 0) drift = -drift;
+        return drift >= effectiveParams(s.session).driftTicks;
+    }
+
+    /// @dev Must run while the PoolManager is unlocked (inside beforeSwap or unlockCallback).
+    function _rebalance(PoolKey memory key, Snapshot memory s) internal {
+        _lastRebalanceBlock = uint64(block.number);
+
+        // 1. Pull everything. Fees come back with the principal and are reinvested below.
+        _removeAll(key);
+        delete baseRange;
+        delete limitRange;
+        positionSession = s.session;
+
+        if (!_tradingEnabled(s)) {
+            _settleAll(key);
+            emit Rebalanced(s.session, s.tick, 0, 0, 0, 0);
+            return;
+        }
+
+        // 2. Pool is empty: move its price to the oracle for free.
+        _movePrice(key, s.sqrtPriceX96);
+
+        // 3. Main range around the oracle price, as wide as the session asks for.
+        int24 spacing = key.tickSpacing;
+        int24 center = OraclePriceLib.floorTick(s.tick, spacing);
+        int24 halfWidth = OraclePriceLib.ceilWidth(effectiveParams(s.session).halfWidth, spacing);
+        Range memory base;
+        (base.lower, base.upper) = OraclePriceLib.clampRange(center - halfWidth, center + halfWidth, spacing);
+
+        (uint256 avail0, uint256 avail1) = _available(key);
+        uint128 baseLiquidity = LiquidityAmounts.getLiquidityForAmounts(
+            s.sqrtPriceX96,
+            TickMath.getSqrtPriceAtTick(base.lower),
+            TickMath.getSqrtPriceAtTick(base.upper),
+            _shave(avail0),
+            _shave(avail1)
+        );
+        if (baseLiquidity > 0) {
+            _modify(key, base, int256(uint256(baseLiquidity)), BASE_SALT);
+            baseRange = base;
+        }
+
+        // 4. Leftover goes into a one-sided range next to the price: surplus stock is offered just above the price,
+        // surplus quote bids just below. Trades that fill it bring the vault back towards balance.
+        (avail0, avail1) = _available(key);
+        Range memory limit;
+        uint128 limitLiquidity;
+        if (_valueIn1(avail0, s.sqrtPriceX96) > avail1) {
+            (limit.lower, limit.upper) =
+                OraclePriceLib.clampRange(center + spacing, center + spacing + halfWidth, spacing);
+            if (limit.lower < limit.upper) {
+                limitLiquidity = LiquidityAmounts.getLiquidityForAmount0(
+                    TickMath.getSqrtPriceAtTick(limit.lower), TickMath.getSqrtPriceAtTick(limit.upper), _shave(avail0)
+                );
+            }
+        } else {
+            (limit.lower, limit.upper) = OraclePriceLib.clampRange(center - halfWidth, center, spacing);
+            if (limit.lower < limit.upper) {
+                limitLiquidity = LiquidityAmounts.getLiquidityForAmount1(
+                    TickMath.getSqrtPriceAtTick(limit.lower), TickMath.getSqrtPriceAtTick(limit.upper), _shave(avail1)
+                );
+            }
+        }
+        if (limitLiquidity > 0) {
+            _modify(key, limit, int256(uint256(limitLiquidity)), LIMIT_SALT);
+            limitRange = limit;
+        }
+
+        _settleAll(key);
+        anchorTick = s.tick;
+        emit Rebalanced(s.session, s.tick, baseRange.lower, baseRange.upper, limitRange.lower, limitRange.upper);
+    }
+
+    /// @dev Moves the pool price with a 1-wei exact-input swap and a price limit equal to the target. With no
+    /// liquidity in the way, the swap walks the price to the limit and nothing is exchanged. The hook's own swap
+    /// does not trigger its beforeSwap (`noSelfCall`).
+    function _movePrice(PoolKey memory key, uint160 target) internal {
+        (uint160 current,,,) = poolManager.getSlot0(key.toId());
+        if (current == target) return;
+        poolManager.swap(
+            key, SwapParams({zeroForOne: target < current, amountSpecified: -1, sqrtPriceLimitX96: target}), ""
+        );
+        emit PriceMoved(current, target);
+    }
+
+    function _removeAll(PoolKey memory key) internal {
+        PoolId id = key.toId();
+        uint128 liquidity = _liquidityOf(id, baseRange, BASE_SALT);
+        if (liquidity > 0) _modify(key, baseRange, -int256(uint256(liquidity)), BASE_SALT);
+        liquidity = _liquidityOf(id, limitRange, LIMIT_SALT);
+        if (liquidity > 0) _modify(key, limitRange, -int256(uint256(liquidity)), LIMIT_SALT);
+    }
+
+    // ---------------------------------------------------------------------
+    // PoolManager plumbing
+    // ---------------------------------------------------------------------
+
+    function _modify(PoolKey memory key, Range memory r, int256 liquidityDelta, bytes32 salt)
+        internal
+        returns (BalanceDelta principal, BalanceDelta fees)
+    {
+        (BalanceDelta callerDelta, BalanceDelta feesAccrued) = poolManager.modifyLiquidity(
+            key,
+            ModifyLiquidityParams({tickLower: r.lower, tickUpper: r.upper, liquidityDelta: liquidityDelta, salt: salt}),
+            ""
+        );
+        return (callerDelta - feesAccrued, feesAccrued);
+    }
+
+    /// @dev Clears the hook's open balances with the PoolManager: pays what it owes, takes what it is owed.
+    function _settleAll(PoolKey memory key) internal {
+        _settle(key.currency0);
+        _settle(key.currency1);
+    }
+
+    function _settle(Currency currency) internal {
+        int256 delta = poolManager.currencyDelta(address(this), currency);
+        if (delta < 0) currency.settle(poolManager, address(this), uint256(-delta), false);
+        else if (delta > 0) currency.take(poolManager, address(this), uint256(delta), false);
+    }
+
+    /// @dev Tokens the hook can spend right now: its balance plus what the PoolManager owes it.
+    function _available(PoolKey memory key) internal view returns (uint256 a0, uint256 a1) {
+        (uint256 b0, uint256 b1) = _balances(key);
+        a0 = uint256(int256(b0) + poolManager.currencyDelta(address(this), key.currency0));
+        a1 = uint256(int256(b1) + poolManager.currencyDelta(address(this), key.currency1));
+    }
+
+    function _balances(PoolKey memory key) internal view returns (uint256, uint256) {
+        return (key.currency0.balanceOf(address(this)), key.currency1.balanceOf(address(this)));
+    }
+
+    function _liquidityOf(PoolId id, Range memory r, bytes32 salt) internal view returns (uint128 liquidity) {
+        if (r.lower == r.upper) return 0;
+        (liquidity,,) = poolManager.getPositionInfo(id, address(this), r.lower, r.upper, salt);
+    }
+
+    /// @dev Adding liquidity rounds the amounts up by a wei; keep a margin so the add never needs more than we have.
+    function _shave(uint256 amount) internal pure returns (uint256) {
+        return amount > 2 ? amount - 2 : 0;
+    }
+
+    function _valueIn1(uint256 amount0, uint160 sqrtPriceX96) internal pure returns (uint256) {
+        return FullMath.mulDiv(FullMath.mulDiv(amount0, sqrtPriceX96, 1 << 96), sqrtPriceX96, 1 << 96);
+    }
+
+    function _checkDeviation(PoolKey memory key, Snapshot memory s) internal view {
+        (, int24 poolTick,,) = poolManager.getSlot0(key.toId());
+        int24 diff = poolTick - s.tick;
+        if (diff < 0) diff = -diff;
+        if (diff > maxDeviationTicks) revert PriceDeviation(poolTick, s.tick);
+    }
+
+    function _checkLP() internal view {
+        if (!isAllowedLP[msg.sender]) revert NotAllowedLP(msg.sender);
     }
 }
