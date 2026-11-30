@@ -329,9 +329,9 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         (address owner, uint256 shares, uint256 min0, uint256 min1, address to) =
             abi.decode(params, (address, uint256, uint256, uint256, address));
 
-        Snapshot memory s = _observe();
-        // When nobody can swap, nobody can have moved the pool price, so there is nothing to check.
-        if (s.session != Session.HALTED && _tradingEnabled(s)) _checkDeviation(key, s);
+        // Withdrawals read neither the oracle nor the session: LPs can always leave, even if the oracle is down or
+        // broken. There is no price check either: a pro-rata in-kind exit at a pushed pool price does not pay the
+        // pusher, so there is nothing to defend that would justify blocking exits.
 
         (uint256 out0, uint256 out1) = _inKind(key, shares, totalSupply(), false);
         _burn(owner, shares);

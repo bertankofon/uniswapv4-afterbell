@@ -9,7 +9,9 @@ optimizer_runs = 800
 via_ir = false
 bytecode_hash = "none"
 ffi = true
-fs_permissions = [{ access = "read-write", path = ".forge-snapshots/" }]
+fs_permissions = [{ access = "read-write", path = ".forge-snapshots/" }, { access = "read-write", path = "./demo" }]
+# The week replay runs thousands of swaps in one test.
+gas_limit = "18446744073709551615"
 
 [fuzz]
 runs = 256
