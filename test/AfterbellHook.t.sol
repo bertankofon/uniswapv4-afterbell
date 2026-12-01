@@ -217,20 +217,42 @@ contract AfterbellHookTest is AfterbellFixture {
         assertGt(upper, oracleTick);
     }
 
-    function test_rebalancesAtMostOncePerBlock() public {
+    /// A second oracle move in the same block is applied right away: the range always follows the latest oracle.
+    function test_secondOracleMoveInSameBlockIsApplied() public {
         _seed();
         vm.roll(vm.getBlockNumber() + 1);
         _push(MarketStatus.REGULAR, START_PRICE * 105 / 100);
         _swapExactIn(true, 1e6);
-        int24 anchor = hook.anchorTick();
 
         _push(MarketStatus.REGULAR, START_PRICE * 110 / 100);
         _swapExactIn(true, 1e6);
-        assertEq(hook.anchorTick(), anchor, "second move in the same block waits");
+        assertEq(hook.anchorTick(), _oracleTick(START_PRICE * 110 / 100));
+    }
 
+    /// Found in review: with a once-per-block rebalance limit, a `poke` just before an oracle update used up the
+    /// block's rebalance and left the old range in place for the rest of the block. The update must still apply.
+    function test_pokeCannotPinAStaleRangeForTheBlock() public {
+        _seed();
         vm.roll(vm.getBlockNumber() + 1);
-        _swapExactIn(true, 1e6);
-        assertEq(hook.anchorTick(), _oracleTick(START_PRICE * 110 / 100), "applied next block");
+        skip(1);
+        _push(MarketStatus.REGULAR, START_PRICE * 1013 / 1000);
+        hook.poke(); // rebalances on the +1.3% move
+
+        uint256 newPrice = START_PRICE * 105 / 100;
+        _push(MarketStatus.REGULAR, newPrice); // +5%, same block
+        uint256 stockOut = _buyStock(20_000e6);
+        assertLt(stockOut * newPrice / 1e18 / 1e12, 20_000e6, "no profit from the stale range");
+    }
+
+    /// Re-deploying after a rebalance that placed nothing is the one trigger limited to once per block.
+    function test_emptyVaultDoesNotRebalanceInALoop() public {
+        _seed();
+        uint256 shares = hook.balanceOf(alice);
+        vm.prank(alice);
+        hook.withdraw(shares, 0, 0, alice); // only the burned MIN_SHARES' dust is left
+        vm.roll(vm.getBlockNumber() + 1);
+        hook.poke();
+        hook.poke(); // must not revert or loop
     }
 
     function test_movingThePoolPriceDoesNotMoveTheRange() public {

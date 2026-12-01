@@ -64,6 +64,7 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         uint256 spreadBps; // quoted bid/ask spread
         uint160 sqrtPriceX96; // oracle price in pool units
         int24 tick; // tick of sqrtPriceX96
+        uint64 until; // end of the current reopen window
     }
 
     /// @notice A range the hook holds liquidity in. Its liquidity is read from the PoolManager.
@@ -138,6 +139,8 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     int24 public anchorTick;
     /// @notice End of the current reopen window (0 when none).
     uint64 public reopenUntil;
+    /// @notice When the hook last observed the market in a call that went through.
+    uint64 public lastObservedAt;
     uint64 internal _lastRebalanceBlock;
 
     constructor(IPoolManager _poolManager, IAfterbellOracle _oracle, address _stockToken, address _venue)
@@ -418,24 +421,40 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     function _observe() internal returns (Snapshot memory s) {
         (Session market, uint256 price, IAfterbellOracle.MarketReport memory report) = _readMarket();
 
+        uint64 until = reopenUntil;
+        if (_startsReopen(market)) {
+            until = uint64(block.timestamp) + reopenWindow;
+            reopenUntil = until;
+            emit ReopenStarted(until);
+        }
         Session last = lastMarketSession;
         if (market != last) {
-            if (SessionLib.isOpen(market) && (last == Session.CLOSED || last == Session.HALTED)) {
-                uint64 until = uint64(block.timestamp) + reopenWindow;
-                reopenUntil = until;
-                emit ReopenStarted(until);
-            }
             lastMarketSession = market;
             emit SessionChanged(last, market);
         }
+        lastObservedAt = uint64(block.timestamp);
 
-        s = _snapshot(market, price, report);
+        s = _snapshot(market, price, report, until);
     }
 
     /// @notice What the hook would see right now, without changing state.
     function currentSnapshot() public view returns (Snapshot memory) {
         (Session market, uint256 price, IAfterbellOracle.MarketReport memory report) = _readMarket();
-        return _snapshot(market, price, report);
+        uint64 until = _startsReopen(market) ? uint64(block.timestamp) + reopenWindow : reopenUntil;
+        return _snapshot(market, price, report, until);
+    }
+
+    /// @dev A reopen window starts when the market is open again and either:
+    ///  - the last recorded market session was CLOSED or HALTED, or
+    ///  - the hook has not observed the market for more than `reopenAfterSilence`.
+    /// The second rule matters because a swap that reverts (halted, disabled session) cannot record anything: an
+    /// oracle outage or a weekend with no keeper leaves no trace except the silence. Whatever happened during the
+    /// silence, the hook did not see it, so it treats the first observation afterwards as a reopen.
+    function _startsReopen(Session market) internal view returns (bool) {
+        if (!SessionLib.isOpen(market)) return false;
+        Session last = lastMarketSession;
+        if (last == Session.CLOSED || last == Session.HALTED) return true;
+        return lastObservedAt != 0 && block.timestamp > uint256(lastObservedAt) + reopenAfterSilence;
     }
 
     function _readMarket()
@@ -448,13 +467,14 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         if (halted) (market, price) = (Session.HALTED, 0);
     }
 
-    function _snapshot(Session market, uint256 price, IAfterbellOracle.MarketReport memory report)
+    function _snapshot(Session market, uint256 price, IAfterbellOracle.MarketReport memory report, uint64 until)
         internal
         view
         returns (Snapshot memory s)
     {
         s.market = market;
-        s.session = (SessionLib.isOpen(market) && block.timestamp < reopenUntil) ? Session.REOPEN : market;
+        s.until = until;
+        s.session = (SessionLib.isOpen(market) && block.timestamp < until) ? Session.REOPEN : market;
         if (price != 0) {
             s.price = price;
             s.spreadBps = SessionLib.spreadBps(report, price);
@@ -470,6 +490,13 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
             emit SessionChanged(lastMarketSession, Session.HALTED);
             lastMarketSession = Session.HALTED;
         }
+    }
+
+    /// @dev Which session's parameters apply. During REOPEN that is the REOPEN slot if the venue has configured it;
+    /// otherwise the underlying market session, so an unconfigured REOPEN never means a one-tick range.
+    function _paramSession(Snapshot memory s) internal view returns (Session) {
+        if (s.session != Session.REOPEN) return s.session;
+        return _bounds[uint8(Session.REOPEN)].allowed ? Session.REOPEN : s.market;
     }
 
     /// @dev During REOPEN the pool trades if the underlying market session is enabled.
@@ -496,10 +523,10 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         Session base = s.session == Session.REOPEN ? s.market : s.session;
         fee = effectiveParams(base).fee;
 
-        if (s.session == Session.REOPEN) {
+        if (_paramSession(s) == Session.REOPEN) {
             uint24 surge = effectiveParams(Session.REOPEN).fee;
             if (surge > fee) {
-                uint256 remaining = reopenUntil - block.timestamp;
+                uint256 remaining = s.until - block.timestamp;
                 if (remaining > reopenWindow) remaining = reopenWindow;
                 fee += uint24(uint256(surge - fee) * remaining / reopenWindow);
             }
@@ -507,7 +534,7 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
 
         // The floor can only raise the fee, never lower it, and only up to the venue's cap for the session.
         uint256 spreadFloor = s.spreadBps * 50; // half the spread; 1 bp = 100 pips
-        uint24 cap = _bounds[uint8(s.session)].maxFee;
+        uint24 cap = _bounds[uint8(_paramSession(s))].maxFee;
         if (spreadFloor > cap) spreadFloor = cap;
         if (spreadFloor > fee) fee = uint24(spreadFloor);
     }
@@ -518,22 +545,28 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
 
     /// @dev Rebalance when: liquidity is deployed but should not be (halt, disabled session); liquidity should be
     /// deployed but is not; the session changed; or the oracle moved `driftTicks` away from the range centre.
-    /// At most once per block. Pool price is deliberately not a trigger: only the oracle can move the ranges, so
-    /// pushing the pool price around cannot make the hook do anything.
+    ///
+    /// Only the oracle and the clock can trigger a rebalance; the pool price is deliberately not a trigger, so pushing
+    /// it around cannot make the hook do anything. That is also why there is no once-per-block limit on these
+    /// triggers: a limit would let someone spend the block's rebalance with `poke()` just before an oracle update
+    /// and then trade against the stale range for the rest of the block. The one exception is re-deploying after
+    /// a rebalance that placed nothing (dust balances), which is limited to once per block so it cannot loop.
     function _needsRebalance(Snapshot memory s) internal view returns (bool) {
-        if (_lastRebalanceBlock == block.number) return false;
-
-        PoolId id = poolKey.toId();
-        bool deployed = _liquidityOf(id, baseRange, BASE_SALT) > 0 || _liquidityOf(id, limitRange, LIMIT_SALT) > 0;
+        bool deployed = _isDeployed();
         bool active = _tradingEnabled(s) && totalSupply() > 0;
 
         if (!active) return deployed;
-        if (!deployed) return true;
+        if (!deployed) return _lastRebalanceBlock != block.number;
         if (s.session != positionSession) return true;
 
         int24 drift = s.tick - anchorTick;
         if (drift < 0) drift = -drift;
-        return drift >= effectiveParams(s.session).driftTicks;
+        return drift >= effectiveParams(_paramSession(s)).driftTicks;
+    }
+
+    function _isDeployed() internal view returns (bool) {
+        PoolId id = poolKey.toId();
+        return _liquidityOf(id, baseRange, BASE_SALT) > 0 || _liquidityOf(id, limitRange, LIMIT_SALT) > 0;
     }
 
     /// @dev Must run while the PoolManager is unlocked (inside beforeSwap or unlockCallback).
@@ -558,11 +591,13 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         // 3. Main range around the oracle price, as wide as the session asks for.
         int24 spacing = key.tickSpacing;
         int24 center = OraclePriceLib.floorTick(s.tick, spacing);
-        int24 halfWidth = OraclePriceLib.ceilWidth(effectiveParams(s.session).halfWidth, spacing);
+        int24 halfWidth = OraclePriceLib.ceilWidth(effectiveParams(_paramSession(s)).halfWidth, spacing);
         Range memory base;
         (base.lower, base.upper) = OraclePriceLib.clampRange(center - halfWidth, center + halfWidth, spacing);
 
         (uint256 avail0, uint256 avail1) = _available(key);
+        // An empty range is only possible at the extreme ends of the tick space.
+        if (base.lower >= base.upper) base.upper = base.lower + spacing;
         uint128 baseLiquidity = LiquidityAmounts.getLiquidityForAmounts(
             s.sqrtPriceX96,
             TickMath.getSqrtPriceAtTick(base.lower),
@@ -679,11 +714,17 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         return FullMath.mulDiv(FullMath.mulDiv(amount0, sqrtPriceX96, 1 << 96), sqrtPriceX96, 1 << 96);
     }
 
+    /// @dev Deposits are priced in kind off the deployed ranges, so the check only matters while liquidity is deployed.
+    /// The pool price may trail the oracle by up to the drift threshold before the hook re-centres, so that much is
+    /// always tolerated on top of `maxDeviationTicks`.
     function _checkDeviation(PoolKey memory key, Snapshot memory s) internal view {
+        if (!_isDeployed()) return;
         (, int24 poolTick,,) = poolManager.getSlot0(key.toId());
         int24 diff = poolTick - s.tick;
         if (diff < 0) diff = -diff;
-        if (diff > maxDeviationTicks) revert PriceDeviation(poolTick, s.tick);
+        if (diff > maxDeviationTicks + effectiveParams(_paramSession(s)).driftTicks) {
+            revert PriceDeviation(poolTick, s.tick);
+        }
     }
 
     function _checkLP() internal view {

@@ -7,6 +7,7 @@ import {AfterbellFixture} from "./utils/AfterbellFixture.sol";
 import {AfterbellHook} from "../src/AfterbellHook.sol";
 import {AfterbellConfig} from "../src/AfterbellConfig.sol";
 import {IAfterbellOracle, MarketStatus} from "../src/interfaces/IAfterbellOracle.sol";
+import {Session} from "../src/libraries/SessionLib.sol";
 
 /// @notice Deposits and withdrawals: pro-rata, in kind, rounded in the vault's favour, always exitable.
 contract VaultTest is AfterbellFixture {
@@ -187,6 +188,31 @@ contract VaultTest is AfterbellFixture {
         vm.prank(bob);
         vm.expectPartialRevert(AfterbellHook.PriceDeviation.selector);
         hook.deposit(1e18, type(uint256).max, type(uint256).max, bob);
+    }
+
+    /// Found in review: with a session switched off, liquidity pulled and the oracle moving on, deposits were stuck on
+    /// the price check although nothing deployed depended on the price.
+    function test_depositWorksWhileSessionIsOffAndOracleMoves() public {
+        vm.prank(curator);
+        hook.setSessionParams(
+            Session.CLOSED,
+            AfterbellConfig.SessionParams({enabled: false, fee: 15000, halfWidth: 3000, driftTicks: 600})
+        );
+        vm.roll(vm.getBlockNumber() + 1);
+        oracle.push(MarketStatus.CLOSED, START_PRICE, 10);
+        hook.poke(); // pulls liquidity
+        oracle.push(MarketStatus.CLOSED, START_PRICE * 103 / 100, 10);
+
+        vm.prank(bob);
+        hook.deposit(1e15, type(uint256).max, type(uint256).max, bob);
+    }
+
+    /// Found in review: the pool legitimately trails the oracle by up to the drift threshold; deposits must work there.
+    function test_depositWorksWhilePoolTrailsOracleWithinDrift() public {
+        vm.roll(vm.getBlockNumber() + 1);
+        oracle.push(MarketStatus.REGULAR, START_PRICE * 1011 / 1000, 10); // ~110 ticks, under the 120 drift
+        vm.prank(bob);
+        hook.deposit(1e15, type(uint256).max, type(uint256).max, bob);
     }
 
     function test_withdrawAllowedEvenWhenPoolPriceIsFarFromOracle() public {

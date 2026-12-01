@@ -17,7 +17,7 @@ and manages it by market session, inside limits set by the venue:
 | Overnight | wider | 0.80% |
 | Closed (weekend, perps-derived price) | widest, or switched off | 1.50% |
 | **Halted** | none: swaps revert, liquidity pulled | none |
-| **Reopen** (30 min after closed or halted) | wide | 3% surge, decaying to the session fee |
+| **Reopen** (30 min after closed, halted, or an hour without observations) | wide | 3% surge, decaying to the session fee |
 
 The fee is also never lower than half the quoted bid/ask spread: the pool does not quote tighter than the market it
 follows.
@@ -41,7 +41,13 @@ On every swap (and on a permissionless `poke()` for keepers), `beforeSwap`:
 Step 3 runs before the trade that triggered it. Someone who arrives after a gap trades against liquidity that is
 already at the new price, not against stale quotes.
 
-Only the oracle moves the ranges. Pushing the pool price around does not make the hook do anything.
+Only the oracle and the clock move the ranges. Pushing the pool price around does not make the hook do anything.
+There is deliberately no once-per-block limit on these triggers: a limit would let someone use up the block's
+rebalance with `poke()` right before an oracle update and trade against the stale range for the rest of the block.
+
+A reverted swap cannot record anything, so a halt or an oracle outage that only swaps ran into would leave no
+trace. The hook therefore also treats the first observation after more than `reopenAfterSilence` (default one hour)
+without any as a reopen: whatever happened in between, it did not see it.
 
 ### Roles
 
@@ -49,7 +55,7 @@ Only the oracle moves the ranges. Pushing the pool price around does not make th
 |---|---|
 | **Venue** (regulated operator) | set per-session bounds (allowed, min/max fee, min/max width), timings, the LP allowlist; appoint curator and halt relay; halt |
 | **Curator** (strategy manager) | choose per-session fee, width and drift threshold, only inside the venue's bounds |
-| **Halt relay** | halt and resume, mirroring the underlying stock |
+| **Halt relay** | halt and resume, mirroring the underlying stock (a halt the venue imposed can only be lifted by the venue) |
 
 The venue's bounds are applied when parameters are read, so tightening them takes effect immediately without the
 curator doing anything.
@@ -66,7 +72,8 @@ curator doing anything.
   oracle, and at any pool price.
 - **Shares stay inside the allowlist.** Only allowlisted LPs can receive shares, by deposit or by transfer. An LP the
   venue removes from the allowlist can still withdraw.
-- Deposits are refused while halted, or if the pool price is more than `maxDeviationTicks` away from the oracle.
+- Deposits are refused while halted, or, while liquidity is deployed, if the pool price is further from the oracle
+  than `maxDeviationTicks` plus the session's drift threshold.
 - 1,000 shares are burned on the first deposit.
 
 ## Results: passive LP vs Afterbell
@@ -89,10 +96,10 @@ only from not being picked off.
 
 | Per week, average | Passive LP | Afterbell |
 |---|---|---|
-| Lost to arbitrage | $4,804 | **$301** (−94%) |
-| Earned from ordinary flow | $14,368 | $14,265 |
-| Weeks Afterbell finished ahead | | **26 of 30** |
-| Afterbell minus passive | | **+$4,203** |
+| Lost to arbitrage | $4,804 | **$300** (−94%) |
+| Earned from ordinary flow | $14,368 | $13,122 |
+| Weeks Afterbell finished ahead | | **19 of 30** |
+| Afterbell minus passive | | **+$3,071** |
 
 With identical flow in both pools (`test_weekReplay_monteCarlo_sameFlow`), Afterbell finishes ahead in 30 of 30 weeks,
 by $14,787 on average.
@@ -116,12 +123,12 @@ The simulation assumes the oracle update lands before the arbitrageur's trade. S
 
 ## Tests
 
-138 tests, all passing on both the default and the via-IR deploy profile. Every hook test file also runs with the
+160 tests, all passing on both the default and the via-IR deploy profile. Every hook test file also runs with the
 stock as `currency1` (the pool price is then the inverse of the oracle price).
 
 | File | Covers |
 |---|---|
-| `AfterbellHook.t.sol` | pool binding, hook-owned liquidity (fuzzed), first deposit moves price and centres the range, fees per session, spread floor, drift, once-per-block, pool-price pushes ignored |
+| `AfterbellHook.t.sol` | pool binding, hook-owned liquidity (fuzzed), first deposit moves price and centres the range, fees per session, spread floor, drift, same-block oracle updates, pool-price pushes ignored |
 | `Sessions.t.sol` | halts, reopen surge decay, gap not arbitraged at reopen, closed/disabled sessions, stale/expired/unknown/mid=0 oracle cases, venue vs curator permissions, bounds clamping |
 | `Vault.t.sol` | pro-rata amounts, fuzzed round trips, many small withdrawals vs one, full exit leaves dust, exits during halts and with a dead oracle, fees, slippage, price checks, allowlisted share holders |
 | `Libraries.t.sol` | session table, staleness, tick flooring (fuzzed), price conversion round trips (fuzzed, both token orders, 6/18 decimals) |
@@ -143,7 +150,7 @@ FOUNDRY_PROFILE=deploy forge test   # same suite on the bytecode that gets deplo
 | `poke()` rebalance by a keeper | ~505k |
 | Deposit / withdraw | ~280k / ~220k |
 
-Rebalances happen only when the session changes or the oracle drifts past the threshold, at most once per block. A
+Rebalances happen only when the session changes or the oracle drifts past the threshold. A
 keeper calling `poke()` at session boundaries takes that cost off traders.
 
 ## Layout
@@ -185,7 +192,30 @@ Without `ORACLE`, the script deploys a `MockMarketOracle` seeded at `START_PRICE
 - **Swapper allowlist.** Afterbell allowlists LPs. Swapper permissioning is meant to come from Uniswap Permissioned
   Pools.
 - **Single LP class.** No per-LP lockups or withdrawal queues.
+- **Router compatibility.** When a swap triggers a rebalance, the hook settles its own balances inside `beforeSwap`,
+  which calls `sync`. A router that calls `sync` *before* the swap and `settle` after it would see its sync overwritten
+  and its transaction revert (nothing is lost). Routers that settle after the swap, like V4Router, are unaffected.
+  Keeping the hook's idle balance as ERC-6909 claims would remove the need to sync.
+- **Price range.** Oracle prices so extreme that the pool price overflows (below about $5e-8 per share for some
+  token orders) make swaps revert. Withdrawals are unaffected.
 - **The simulation is a model.** It uses a scripted random walk with jumps and a single arbitrageur.
+
+## Internal security review
+
+The contracts went through a separate adversarial review pass, done without the author's reasoning in hand. This is
+not a professional audit. It found no critical issues and confirmed against the v4-core source that withdrawals
+cannot be blocked, rounding favours the vault, and the price-move swap and nested settlement are sound. Its findings,
+each fixed with a regression test:
+
+| Finding | Fix |
+|---|---|
+| A `poke()` before a same-block oracle update used up the block's one rebalance, leaving a stale range to trade against | rebalances follow every oracle move; only empty re-deploys are rate-limited |
+| Halts and outages seen only by reverting swaps were never recorded, so no reopen followed without a keeper | reopen after `reopenAfterSilence` without observations |
+| The curator's drift threshold had no upper bound | drift may not exceed the range half-width |
+| Deposits stuck while a session was off, or while the pool trailed the oracle within the drift | price check only with liquidity deployed, drift tolerated |
+| An unconfigured REOPEN slot meant a one-tick range and no spread floor | REOPEN falls back to the market session |
+| The halt relay could lift a venue-imposed halt | only the venue can |
+| `currentFee()` missed a reopen not yet recorded | views compute pending reopens |
 
 ## Partner integrations
 

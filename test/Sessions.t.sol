@@ -39,10 +39,22 @@ contract SessionsTest is AfterbellFixture {
         vm.expectRevert(AfterbellConfig.NotHaltAuthority.selector);
         hook.halt();
 
-        hook.halt(); // venue
+        vm.prank(relay);
+        hook.halt();
         assertTrue(hook.halted());
         vm.prank(relay);
         hook.resume();
+        assertFalse(hook.halted());
+    }
+
+    /// Found in review: the relay could lift a halt the venue had imposed.
+    function test_relayCannotLiftAVenueHalt() public {
+        hook.halt(); // venue
+        vm.prank(relay);
+        vm.expectRevert(AfterbellConfig.HaltedByVenue.selector);
+        hook.resume();
+
+        hook.resume(); // venue
         assertFalse(hook.halted());
     }
 
@@ -168,6 +180,71 @@ contract SessionsTest is AfterbellFixture {
         oracle.push(MarketStatus.REGULAR, START_PRICE, 100); // half spread 0.5% > reopen cap 0.1%
 
         assertEq(_swapAndGetFee(true, 1e6), FEE_REGULAR);
+    }
+
+    /// Found in review: a halted swap reverts, so it cannot record the outage. Without a keeper, the recovery was not
+    /// treated as a reopen. The silence rule catches it.
+    function test_oracleOutageWithoutKeeperStillReopens() public {
+        skip(hook.maxStaleness() + 1);
+        vm.expectRevert(
+            _wrapped(IHooks.beforeSwap.selector, abi.encodeWithSelector(AfterbellHook.TradingHalted.selector))
+        );
+        _swapExactIn(true, 1e6);
+
+        skip(2 hours); // the outage lasts longer than reopenAfterSilence (1 hour)
+        vm.roll(vm.getBlockNumber() + 1);
+        _push(MarketStatus.REGULAR, START_PRICE);
+        assertEq(_swapAndGetFee(true, 1e6), FEE_SURGE);
+    }
+
+    /// Weekend with the CLOSED session switched off and nobody poking: the Sunday open is still a reopen.
+    function test_weekendWithoutKeeperStillReopens() public {
+        vm.prank(curator);
+        hook.setSessionParams(
+            Session.CLOSED,
+            AfterbellConfig.SessionParams({enabled: false, fee: FEE_CLOSED, halfWidth: HW_CLOSED, driftTicks: 600})
+        );
+        _push(MarketStatus.CLOSED, START_PRICE);
+        skip(2 days);
+        vm.roll(vm.getBlockNumber() + 1);
+        _push(MarketStatus.OVERNIGHT, START_PRICE * 97 / 100);
+
+        assertEq(_swapAndGetFee(true, 1e6), FEE_SURGE);
+        assertLe(_absDiff(hook.anchorTick(), _oracleTick(START_PRICE * 97 / 100)), 1);
+    }
+
+    function test_shortQuietSpellIsNotAReopen() public {
+        skip(30 minutes);
+        _push(MarketStatus.REGULAR, START_PRICE);
+        assertEq(_swapAndGetFee(true, 1e6), FEE_REGULAR);
+    }
+
+    /// Found in review: `currentFee` did not show a reopen the hook had not recorded yet.
+    function test_currentFeeShowsPendingReopen() public {
+        vm.prank(relay);
+        hook.halt();
+        vm.prank(relay);
+        hook.resume();
+        assertEq(hook.currentFee(), FEE_SURGE);
+        assertEq(_swapAndGetFee(true, 1e6), FEE_SURGE);
+    }
+
+    /// Found in review: without REOPEN bounds the reopen range fell back to one tick spacing. It now follows the
+    /// market session.
+    function test_unconfiguredReopenFollowsTheMarketSession() public {
+        hook.setBounds(
+            Session.REOPEN,
+            AfterbellConfig.SessionBounds({allowed: false, minFee: 0, maxFee: 0, minHalfWidth: 1, maxHalfWidth: 1})
+        );
+        vm.prank(relay);
+        hook.halt();
+        vm.roll(vm.getBlockNumber() + 1);
+        vm.prank(relay);
+        hook.resume();
+
+        assertEq(_swapAndGetFee(true, 1e6), FEE_REGULAR, "no surge configured");
+        (int24 lower, int24 upper) = hook.baseRange();
+        assertEq(upper - lower, 2 * HW_REGULAR, "regular width, not one tick spacing");
     }
 
     // ---------------------------------------------------------------------
@@ -310,6 +387,18 @@ contract SessionsTest is AfterbellFixture {
         vm.expectRevert(AfterbellConfig.NotVenue.selector);
         hook.setAllowedLP(curator, true);
         vm.stopPrank();
+    }
+
+    /// Found in review: the curator could set a drift so large the range never re-centred.
+    function test_curatorDriftCannotExceedTheRange() public {
+        vm.prank(curator);
+        vm.expectRevert(AfterbellConfig.OutsideBounds.selector);
+        hook.setSessionParams(
+            Session.REGULAR,
+            AfterbellConfig.SessionParams({
+                enabled: true, fee: FEE_REGULAR, halfWidth: HW_REGULAR, driftTicks: 8_000_000
+            })
+        );
     }
 
     function test_venueTighteningAppliesImmediately() public {

@@ -42,12 +42,13 @@ abstract contract AfterbellConfig {
     error InvalidSession();
     error InvalidTiming();
     error NotAllowedLP(address account);
+    error HaltedByVenue();
 
     event CuratorSet(address curator);
     event HaltRelaySet(address relay);
     event BoundsSet(Session indexed session, SessionBounds bounds);
     event ParamsSet(Session indexed session, SessionParams params);
-    event TimingSet(uint32 reopenWindow, uint32 maxStaleness, int24 maxDeviationTicks);
+    event TimingSet(uint32 reopenWindow, uint32 maxStaleness, int24 maxDeviationTicks, uint32 reopenAfterSilence);
     event LPAllowed(address indexed account, bool allowed);
     event Halted(address indexed by);
     event Resumed(address indexed by);
@@ -58,6 +59,8 @@ abstract contract AfterbellConfig {
 
     /// @notice True while the underlying stock is halted. Swaps and deposits revert, withdrawals stay open.
     bool public halted;
+    /// @notice True when the venue itself halted: only the venue can then resume.
+    bool public haltedByVenue;
 
     /// @notice Length of the reopen window after CLOSED or HALTED (seconds).
     uint32 public reopenWindow = 30 minutes;
@@ -65,6 +68,9 @@ abstract contract AfterbellConfig {
     uint32 public maxStaleness = 10 minutes;
     /// @notice Max distance (ticks) between pool price and oracle price for deposits and withdrawals.
     int24 public maxDeviationTicks = 100;
+    /// @notice If the hook has not observed the market for this long, the next observation in an open session starts
+    /// a reopen window (seconds).
+    uint32 public reopenAfterSilence = 1 hours;
 
     mapping(address => bool) public isAllowedLP;
 
@@ -104,12 +110,18 @@ abstract contract AfterbellConfig {
         emit BoundsSet(session, b);
     }
 
-    function setTiming(uint32 reopenWindow_, uint32 maxStaleness_, int24 maxDeviationTicks_) external onlyVenue {
-        if (reopenWindow_ == 0 || maxStaleness_ == 0 || maxDeviationTicks_ <= 0) revert InvalidTiming();
+    function setTiming(uint32 reopenWindow_, uint32 maxStaleness_, int24 maxDeviationTicks_, uint32 reopenAfterSilence_)
+        external
+        onlyVenue
+    {
+        if (reopenWindow_ == 0 || maxStaleness_ == 0 || maxDeviationTicks_ <= 0 || reopenAfterSilence_ == 0) {
+            revert InvalidTiming();
+        }
         reopenWindow = reopenWindow_;
         maxStaleness = maxStaleness_;
         maxDeviationTicks = maxDeviationTicks_;
-        emit TimingSet(reopenWindow_, maxStaleness_, maxDeviationTicks_);
+        reopenAfterSilence = reopenAfterSilence_;
+        emit TimingSet(reopenWindow_, maxStaleness_, maxDeviationTicks_, reopenAfterSilence_);
     }
 
     function setAllowedLP(address account, bool allowed) external onlyVenue {
@@ -130,7 +142,8 @@ abstract contract AfterbellConfig {
         if (p.enabled && !b.allowed) revert OutsideBounds();
         if (p.fee < b.minFee || p.fee > b.maxFee) revert OutsideBounds();
         if (p.halfWidth < b.minHalfWidth || p.halfWidth > b.maxHalfWidth) revert OutsideBounds();
-        if (p.driftTicks <= 0) revert OutsideBounds();
+        // Re-centre at the latest when the oracle reaches the edge of the range.
+        if (p.driftTicks <= 0 || p.driftTicks > p.halfWidth) revert OutsideBounds();
         _params[uint8(session)] = p;
         emit ParamsSet(session, p);
     }
@@ -142,13 +155,16 @@ abstract contract AfterbellConfig {
     function halt() external {
         if (msg.sender != haltRelay && msg.sender != venue) revert NotHaltAuthority();
         halted = true;
+        if (msg.sender == venue) haltedByVenue = true;
         _onHaltChange(true);
         emit Halted(msg.sender);
     }
 
     function resume() external {
         if (msg.sender != haltRelay && msg.sender != venue) revert NotHaltAuthority();
+        if (haltedByVenue && msg.sender != venue) revert HaltedByVenue();
         halted = false;
+        haltedByVenue = false;
         _onHaltChange(false);
         emit Resumed(msg.sender);
     }
@@ -178,6 +194,6 @@ abstract contract AfterbellConfig {
         if (p.fee > b.maxFee) p.fee = b.maxFee;
         if (p.halfWidth < b.minHalfWidth) p.halfWidth = b.minHalfWidth;
         if (p.halfWidth > b.maxHalfWidth) p.halfWidth = b.maxHalfWidth;
-        if (p.driftTicks <= 0) p.driftTicks = p.halfWidth / 2 + 1;
+        if (p.driftTicks <= 0 || p.driftTicks > p.halfWidth) p.driftTicks = p.halfWidth;
     }
 }
