@@ -403,6 +403,13 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         return uint256(uint128(x < 0 ? -x : x));
     }
 
+    /// @dev Shares may only be held by allowlisted LPs: minting and transfers to anyone else revert. Burning is always
+    /// allowed, so an LP the venue removes from the allowlist can still withdraw.
+    function _update(address from, address to, uint256 value) internal override {
+        if (to != address(0) && to != DEAD && !isAllowedLP[to]) revert NotAllowedLP(to);
+        super._update(from, to, value);
+    }
+
     // ---------------------------------------------------------------------
     // Market observation
     // ---------------------------------------------------------------------
@@ -498,11 +505,11 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
             }
         }
 
+        // The floor can only raise the fee, never lower it, and only up to the venue's cap for the session.
         uint256 spreadFloor = s.spreadBps * 50; // half the spread; 1 bp = 100 pips
-        if (spreadFloor > fee) {
-            uint24 cap = _bounds[uint8(s.session)].maxFee;
-            fee = spreadFloor > cap ? cap : uint24(spreadFloor);
-        }
+        uint24 cap = _bounds[uint8(s.session)].maxFee;
+        if (spreadFloor > cap) spreadFloor = cap;
+        if (spreadFloor > fee) fee = uint24(spreadFloor);
     }
 
     // ---------------------------------------------------------------------

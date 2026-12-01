@@ -64,6 +64,8 @@ curator doing anything.
   Bunni v2 lost $8.4M (2025); this is fuzzed and checked as an invariant here.
 - **LPs can always leave.** Withdrawals do not read the oracle or the session and work during halts, with a dead
   oracle, and at any pool price.
+- **Shares stay inside the allowlist.** Only allowlisted LPs can receive shares, by deposit or by transfer. An LP the
+  venue removes from the allowlist can still withdraw.
 - Deposits are refused while halted, or if the pool price is more than `maxDeviationTicks` away from the oracle.
 - 1,000 shares are burned on the first deposit.
 
@@ -114,14 +116,14 @@ The simulation assumes the oracle update lands before the arbitrageur's trade. S
 
 ## Tests
 
-130 tests, all passing on both the default and the via-IR deploy profile. Every hook test file also runs with the
+138 tests, all passing on both the default and the via-IR deploy profile. Every hook test file also runs with the
 stock as `currency1` (the pool price is then the inverse of the oracle price).
 
 | File | Covers |
 |---|---|
 | `AfterbellHook.t.sol` | pool binding, hook-owned liquidity (fuzzed), first deposit moves price and centres the range, fees per session, spread floor, drift, once-per-block, pool-price pushes ignored |
 | `Sessions.t.sol` | halts, reopen surge decay, gap not arbitraged at reopen, closed/disabled sessions, stale/expired/unknown/mid=0 oracle cases, venue vs curator permissions, bounds clamping |
-| `Vault.t.sol` | pro-rata amounts, fuzzed round trips, many small withdrawals vs one, full exit leaves dust, exits during halts and with a dead oracle, fees, slippage, price checks |
+| `Vault.t.sol` | pro-rata amounts, fuzzed round trips, many small withdrawals vs one, full exit leaves dust, exits during halts and with a dead oracle, fees, slippage, price checks, allowlisted share holders |
 | `Libraries.t.sol` | session table, staleness, tick flooring (fuzzed), price conversion round trips (fuzzed, both token orders, 6/18 decimals) |
 | `invariant/` | random sequences of trades, deposits, withdrawals, oracle moves, halts and time: everyone can always exit with their pro-rata share; all pool liquidity is hook-owned; ranges stay aligned; no swap while halted; round trips never profit |
 | `WeekReplay.t.sol` | the comparison above |

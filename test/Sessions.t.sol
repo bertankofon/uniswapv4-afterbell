@@ -153,6 +153,23 @@ contract SessionsTest is AfterbellFixture {
         assertEq(hook.reopenUntil(), vm.getBlockTimestamp() + hook.reopenWindow());
     }
 
+    /// Even with an odd venue setup (reopen capped below the regular fee), the spread floor never lowers a fee.
+    function test_spreadFloorNeverLowersTheFee() public {
+        hook.setBounds(
+            Session.REOPEN,
+            AfterbellConfig.SessionBounds({
+                allowed: true, minFee: 100, maxFee: 1000, minHalfWidth: SPACING, maxHalfWidth: 6000
+            })
+        );
+        vm.prank(relay);
+        hook.halt();
+        vm.prank(relay);
+        hook.resume();
+        oracle.push(MarketStatus.REGULAR, START_PRICE, 100); // half spread 0.5% > reopen cap 0.1%
+
+        assertEq(_swapAndGetFee(true, 1e6), FEE_REGULAR);
+    }
+
     // ---------------------------------------------------------------------
     // Disabled sessions
     // ---------------------------------------------------------------------

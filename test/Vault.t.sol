@@ -40,6 +40,34 @@ contract VaultTest is AfterbellFixture {
         hook.withdraw(shares, 0, 0, bob);
     }
 
+    /// Shares are securities-adjacent: only allowlisted LPs may hold them.
+    function test_sharesCannotBeTransferredOutsideTheAllowlist() public {
+        address carol = makeAddr("carol");
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(AfterbellConfig.NotAllowedLP.selector, carol));
+        hook.transfer(carol, 1);
+
+        vm.prank(alice);
+        hook.transfer(bob, 1); // bob is allowlisted
+        assertEq(hook.balanceOf(bob), 1);
+    }
+
+    function test_cannotDepositForSomeoneOutsideTheAllowlist() public {
+        address carol = makeAddr("carol");
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(AfterbellConfig.NotAllowedLP.selector, carol));
+        hook.deposit(1e15, type(uint256).max, type(uint256).max, carol);
+    }
+
+    function test_delistedLPCanStillWithdraw() public {
+        hook.setAllowedLP(alice, false);
+        uint256 shares = hook.balanceOf(alice);
+        vm.prank(alice);
+        (uint256 out0, uint256 out1) = hook.withdraw(shares, 0, 0, alice);
+        assertGt(out0, 0);
+        assertGt(out1, 0);
+    }
+
     // ---------------------------------------------------------------------
     // Pro-rata in kind
     // ---------------------------------------------------------------------
