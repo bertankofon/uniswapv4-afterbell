@@ -26,9 +26,10 @@ follows.
 
 On every swap (and on a permissionless `poke()` for keepers), `beforeSwap`:
 
-0. **Takes the trader's signed price report, if any.** With Chainlink Data Streams (pull-based), the swap's
-   `hookData` can carry the latest signed v11 report. The oracle verifies it through the VerifierProxy and keeps it if
-   it is newer. The trade then runs against a price that is fresh at that block.
+0. **Takes the trader's signed price report, if any.** The oracle can be pull-based: the swap's `hookData` can carry
+   the latest signed report (Chainlink Data Streams v11 format), which `DataStreamsOracle` verifies through a
+   VerifierProxy-style contract and keeps if it is newer. The trade then runs against a price that is fresh at that
+   block.
 1. **Reads the oracle** and works out the session. Anything that cannot be trusted (stale or expired report, unknown
    status, no usable price) counts as **halted**. A venue-appointed halt relay can also halt the pool: no oracle
    publishes trading halts, and regulated venues must halt a tokenized stock together with its underlying.
@@ -269,9 +270,9 @@ liquidity maths live in two small contracts the hook deploys in its constructor;
 
 ## Limitations and next steps
 
-- **Data Streams is not tested against a live feed.** `DataStreamsOracle` follows the documented VerifierProxy
-  interface and v11 schema, but Data Streams has no free tier, so it is tested with `MockVerifierProxy` (the real
-  payload layout and digest, one signing key instead of a DON quorum).
+- **Signed reports are tested with a mock verifier.** `DataStreamsOracle` follows the documented Data Streams
+  VerifierProxy interface and v11 schema, but it has only been run against `MockVerifierProxy` (the same payload
+  layout and digest, one signing key instead of a DON quorum), not a live feed.
 - **Swapper allowlist.** Afterbell allowlists LPs. Swapper permissioning is meant to come from Uniswap Permissioned
   Pools.
 - **Router settlement order.** When a swap triggers a rebalance, the hook settles its own balances inside
@@ -302,10 +303,7 @@ each fixed with a regression test:
 
 ## Partner integrations
 
-No live partner integration. The oracle side is built for **Chainlink Data Streams**: `IAfterbellOracle` carries the
-v11 (RWA Advanced) report fields, and `DataStreamsOracle` verifies signed v11 reports through the VerifierProxy
-interface. Because Data Streams has no free tier, it runs against `MockVerifierProxy` and `MockMarketOracle` here,
-and has not been tested with a real feed.
+No partner integrations.
 
 ## Credits
 
