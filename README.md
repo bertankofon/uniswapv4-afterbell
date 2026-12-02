@@ -26,6 +26,9 @@ follows.
 
 On every swap (and on a permissionless `poke()` for keepers), `beforeSwap`:
 
+0. **Takes the trader's signed price report, if any.** With Chainlink Data Streams (pull-based), the swap's
+   `hookData` can carry the latest signed v11 report. The oracle verifies it through the VerifierProxy and keeps it if
+   it is newer. The trade then runs against a price that is fresh at that block.
 1. **Reads the oracle** and works out the session. Anything that cannot be trusted (stale or expired report, unknown
    status, no usable price) counts as **halted**. A venue-appointed halt relay can also halt the pool: no oracle
    publishes trading halts, and regulated venues must halt a tokenized stock together with its underlying.
@@ -53,12 +56,22 @@ without any as a reopen: whatever happened in between, it did not see it.
 
 | Role | Can |
 |---|---|
-| **Venue** (regulated operator) | set per-session bounds (allowed, min/max fee, min/max width), timings, the LP allowlist; appoint curator and halt relay; halt |
-| **Curator** (strategy manager) | choose per-session fee, width and drift threshold, only inside the venue's bounds |
+| **Venue** (regulated operator) | set per-session bounds (allowed, min/max fee, min/max width), timings, the LP allowlist and the performance-fee cap (at most 20%); appoint curator and halt relay; halt |
+| **Curator** (strategy manager) | choose per-session fee, width and drift threshold, and its performance fee, only inside the venue's bounds |
 | **Halt relay** | halt and resume, mirroring the underlying stock (a halt the venue imposed can only be lifted by the venue) |
 
 The venue's bounds are applied when parameters are read, so tightening them takes effect immediately without the
 curator doing anything.
+
+The venue can appoint **`AfterbellCurator`** as the curator: a timelock in front of the strategy, following the
+curator/sentinel split of Morpho Vault V2. Changes that only make the pool safer for LPs apply at once (a higher fee, a
+wider range, a tighter drift threshold, a session switched off, a lower performance fee). Anything else waits for the
+timelock, during which LPs can leave and the guardian can revoke it. The guardian can also switch a session off at any
+time, and the strategist cannot remove the guardian.
+
+**Performance fee.** The curator takes its cut (venue cap, hard cap 20%) only from swap fees, at the moment the hook
+collects them, and never from principal. The cut is held apart from the vault until claimed; share maths and
+rebalances never touch it, and an invariant checks it is always fully backed.
 
 ### Vault
 
@@ -70,11 +83,19 @@ curator doing anything.
   Bunni v2 lost $8.4M (2025); this is fuzzed and checked as an invariant here.
 - **LPs can always leave.** Withdrawals do not read the oracle or the session and work during halts, with a dead
   oracle, and at any pool price.
-- **Shares stay inside the allowlist.** Only allowlisted LPs can receive shares, by deposit or by transfer. An LP the
-  venue removes from the allowlist can still withdraw.
+- **Shares stay inside the allowlist.** The share token (ABLP) can only be minted or transferred to allowlisted LPs.
+  An LP the venue removes from the allowlist can still withdraw.
 - Deposits are refused while halted, or, while liquidity is deployed, if the pool price is further from the oracle
   than `maxDeviationTicks` plus the session's drift threshold.
 - 1,000 shares are burned on the first deposit.
+
+### Works with Uniswap's periphery
+
+`test/Routing.t.sol` runs Uniswap's own **V4Quoter** and **V4Router** (the router behind the Universal Router) against
+the pool. Quotes equal what the swap pays out, also when the swap first re-centres the range: the quoter simulates the
+hook's rebalance and reverts it. Quotes reflect the session fee, and while halted the quote reverts, so a router simply
+finds no route through the pool. The pool uses a dynamic fee, so routers have to quote it rather than assume a fee
+tier.
 
 ## Results: passive LP vs Afterbell
 
@@ -94,12 +115,22 @@ only from not being picked off.
 
 **30 random weeks, fee-elastic flow** (`test_weekReplay_monteCarlo`):
 
-| Per week, average | Passive LP | Afterbell |
+| Per week | Passive LP | Afterbell |
 |---|---|---|
-| Lost to arbitrage | $4,804 | **$300** (−94%) |
-| Earned from ordinary flow | $14,368 | $13,122 |
-| Weeks Afterbell finished ahead | | **19 of 30** |
-| Afterbell minus passive | | **+$3,071** |
+| Lost to arbitrage, average | $4,804 | **$300** (−94%) |
+| Weeks with less lost to arbitrage | | **30 of 30** |
+| Earned from ordinary flow, average | $14,368 | $13,122 |
+| Afterbell minus passive, average (95% interval) | | **+$3,072** (+$1,199 to +$4,945) |
+| Afterbell minus passive, median | | +$547 |
+| Weeks Afterbell finished ahead | | 19 of 30 |
+
+The arbitrage result is robust: Afterbell loses less in every one of the 30 weeks. The bottom line is noisier,
+because whoever held more stock before a jump wins that week, but the average edge is clearly positive.
+
+**With a 10% curator fee** (`test_weekReplay_monteCarlo_curatorFee`), the LP's average edge net of the fee is
++$1,777 a week (95% interval −$96 to +$3,650; ahead in 11 of 30 weeks). In this model the arbitrage saved, about
+$4,500 a week, is the budget for both the LPs' edge and the curator's fee, and 10% of fees already uses a good part of
+it. That is why the venue caps the fee and the timelock makes raising it slow.
 
 With identical flow in both pools (`test_weekReplay_monteCarlo_sameFlow`), Afterbell finishes ahead in 30 of 30 weeks,
 by $14,787 on average.
@@ -111,19 +142,67 @@ picked off at the stale price, Afterbell refuses to trade until the halt ends an
 
 ![One week](demo/week-replay.png)
 
-A single week is mostly inventory luck (whoever held more stock before a jump wins that week), which is why the
-averages matter.
-
 ```bash
-forge test --match-contract WeekReplay -vv   # writes demo/*.csv
-python3 demo/plot.py                          # writes demo/*.png
+forge test --match-contract WeekReplay -vv --threads 1   # writes demo/*.csv (about 7 GB of memory)
+python3 demo/plot.py                                      # writes demo/*.png
 ```
 
-The simulation assumes the oracle update lands before the arbitrageur's trade. See Limitations.
+The simulation assumes the oracle update lands before the arbitrageur's trade. With signed reports in `hookData` that
+is something the pool can rely on rather than hope for: a trade carrying a newer report moves the range before it
+executes (`test_swapWithReportRecentresBeforeTheTrade`).
+
+## Try it
+
+### A scripted week on a local chain
+
+```bash
+./demo/local-demo.sh
+```
+
+Starts anvil, deploys everything with `script/DemoDeploy.s.sol` (its own PoolManager, test tokens, mock oracle, the
+hook, a timelocked curator with a 10% fee, a router, a seeded vault) and walks through regular hours, post-market,
+overnight, a halt with a 6% jump, the reopen, the weekend, the Monday gap, and the curator claiming its fees,
+printing the pool after each step. `PAUSE=1` waits for Enter between steps.
+
+The same script also runs against an anvil fork of **Unichain Sepolia**, using Uniswap's deployed PoolManager:
+
+```bash
+anvil --fork-url https://sepolia.unichain.org --port 8546
+RPC_URL=http://127.0.0.1:8546 ./demo/local-demo.sh
+```
+
+### Dashboard
+
+```bash
+anvil                                    # in one terminal
+FOUNDRY_PROFILE=deploy forge script script/DemoDeploy.s.sol --rpc-url http://127.0.0.1:8545 \
+  --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
+  --broadcast --gas-estimate-multiplier 300
+python3 -m http.server 8090              # then open http://localhost:8090/app/
+```
+
+`app/index.html` (no build step) shows the session, the fee, oracle and pool price, the ranges around the oracle, the
+vault and the curator's fees, a price history shaded by session, and the hook's events. On a local chain it has
+controls to publish oracle reports, trade, halt and resume, poke, claim fees and move the clock. The key above is
+anvil's public test key.
+
+### Testnet
+
+```bash
+FOUNDRY_PROFILE=deploy forge script script/DemoDeploy.s.sol --rpc-url https://sepolia.unichain.org \
+  --account <your keystore> --broadcast --gas-estimate-multiplier 300
+forge script script/Afterbell.s.sol --sig "status()" --rpc-url https://sepolia.unichain.org
+```
+
+`DemoDeploy` knows Uniswap's PoolManager on Unichain Sepolia, Base Sepolia, Sepolia and Arbitrum Sepolia.
+`script/Afterbell.s.sol` drives a deployment: `status`, `market(status, cents)`, `buy`, `sell`, `halt`, `resume`,
+`poke`, `claimFees`. For a production pool, `script/DeployAfterbell.s.sol` deploys only the hook (with an existing
+oracle and tokens). The gas estimate multiplier is needed because forge simulates every call of a script in one
+warm-storage context and underestimates the first deposit and rebalances.
 
 ## Tests
 
-160 tests, all passing on both the default and the via-IR deploy profile. Every hook test file also runs with the
+242 tests, all passing on both the default and the via-IR deploy profile. Every hook test file also runs with the
 stock as `currency1` (the pool price is then the inverse of the oracle price).
 
 | File | Covers |
@@ -131,71 +210,75 @@ stock as `currency1` (the pool price is then the inverse of the oracle price).
 | `AfterbellHook.t.sol` | pool binding, hook-owned liquidity (fuzzed), first deposit moves price and centres the range, fees per session, spread floor, drift, same-block oracle updates, pool-price pushes ignored |
 | `Sessions.t.sol` | halts, reopen surge decay, gap not arbitraged at reopen, closed/disabled sessions, stale/expired/unknown/mid=0 oracle cases, venue vs curator permissions, bounds clamping |
 | `Vault.t.sol` | pro-rata amounts, fuzzed round trips, many small withdrawals vs one, full exit leaves dust, exits during halts and with a dead oracle, fees, slippage, price checks, allowlisted share holders |
+| `DataStreams.t.sol` | signed v11 reports: verification, wrong feed or signer, older and expired reports ignored, a swap carrying a report re-centres before it trades, a stale oracle trades only with a fresh report |
+| `PerformanceFee.t.sol` | caps, exact accrual on collection, nothing on principal, LP totals exclude the curator's part, claiming, fees stay payable after every LP has left |
+| `CuratorTimelock.t.sol` | safer changes immediate, riskier ones queued, mixed changes queued, revocation, guardian brake, fee and timelock changes, venue bounds still apply |
+| `Routing.t.sol` | V4Quoter quotes equal swaps, including rebalancing swaps; V4Router exact-in and exact-out; quotes revert while halted |
 | `Libraries.t.sol` | session table, staleness, tick flooring (fuzzed), price conversion round trips (fuzzed, both token orders, 6/18 decimals) |
-| `invariant/` | random sequences of trades, deposits, withdrawals, oracle moves, halts and time: everyone can always exit with their pro-rata share; all pool liquidity is hook-owned; ranges stay aligned; no swap while halted; round trips never profit |
+| `invariant/` | random sequences of trades, deposits, withdrawals, oracle moves, halts, time and fee claims with a 10% curator fee: everyone can always exit with their pro-rata share; all pool liquidity is hook-owned; ranges stay aligned; no swap while halted; round trips never profit; curator fees always backed |
 | `WeekReplay.t.sol` | the comparison above |
-| `Deploy.t.sol` | the deployment script against a local PoolManager |
+| `Deploy.t.sol` | the deployment scripts against a local PoolManager |
+| `Gas.t.sol` | the gas table below |
 
 ```bash
-forge test
-FOUNDRY_PROFILE=deploy forge test   # same suite on the bytecode that gets deployed
+forge test --no-match-contract WeekReplay
+FOUNDRY_PROFILE=deploy forge test --no-match-contract WeekReplay   # same suite on the bytecode that gets deployed
 ```
 
-## Gas (local, approximate)
+## Gas
+
+Measured by `test/Gas.t.sol` on the deploy profile, including the test router:
 
 | Operation | Gas |
 |---|---|
-| Swap, no rebalance | ~200k |
-| Swap that triggers a rebalance | ~580k |
-| `poke()` rebalance by a keeper | ~505k |
-| Deposit / withdraw | ~280k / ~220k |
+| Swap, no rebalance | ~264k |
+| Swap that triggers a rebalance | ~727k |
+| `poke()` rebalance by a keeper | ~577k |
+| Deposit / withdraw | ~307k / ~231k |
 
-Rebalances happen only when the session changes or the oracle drifts past the threshold. A
-keeper calling `poke()` at session boundaries takes that cost off traders.
+Rebalances happen only when the session changes or the oracle drifts past the threshold. A keeper calling `poke()` at
+session boundaries takes that cost off traders.
 
 ## Layout
 
 ```
 src/
-  AfterbellHook.sol        hook + vault: sessions, fees, rebalancing, deposits/withdrawals
-  AfterbellConfig.sol      venue / curator / halt-relay roles, per-session bounds and params
-  AfterbellLens.sol        read-only vault totals (kept out of the hook for contract size)
-  libraries/SessionLib.sol     v11 report -> session + usable price (fail-safe to HALTED)
-  libraries/OraclePriceLib.sol oracle price -> sqrtPriceX96, tick alignment
-  interfaces/IAfterbellOracle.sol  report with the Chainlink Data Streams v11 (RWA) fields
-  mocks/MockMarketOracle.sol   test/demo oracle that can reproduce v11 edge cases
-script/DeployAfterbell.s.sol   mined hook address, default config, pool at the oracle price
+  AfterbellHook.sol         hook + vault: sessions, fees, rebalancing, deposits/withdrawals, performance fee
+  AfterbellConfig.sol       venue / curator / halt-relay roles, per-session bounds and params, fee cap
+  AfterbellCurator.sol      timelocked curator with a guardian (appointed by the venue as curator)
+  AfterbellShares.sol       the vault's share token, allowlisted holders only (deployed by the hook)
+  AfterbellMath.sol         stateless price and liquidity maths (deployed by the hook, for code size)
+  AfterbellLens.sol         read-only vault totals
+  oracles/DataStreamsOracle.sol  pull-based oracle: verifies signed Chainlink Data Streams v11 reports
+  libraries/SessionLib.sol       v11 report -> session + usable price (fail-safe to HALTED)
+  libraries/OraclePriceLib.sol   oracle price -> sqrtPriceX96, tick alignment
+  interfaces/IAfterbellOracle.sol  report with the v11 fields, plus update(signedReport)
+  mocks/MockMarketOracle.sol     push-based test oracle that can reproduce v11 edge cases
+  mocks/MockVerifierProxy.sol    verifier stand-in: same payload layout, one signing key
+script/
+  DeployAfterbell.s.sol     hook at a mined address, default config, pool at the oracle price
+  DemoDeploy.s.sol          a complete demo deployment (tokens, oracle, hook, curator, router, seeded vault)
+  Afterbell.s.sol           command line for a demo deployment
+app/index.html              dashboard
+demo/                       simulation results, charts, scripted local week
 ```
 
-## Build and deploy
-
-```bash
-git clone --recursive https://github.com/bertankofon/uniswapv4-afterbell
-forge test
-
-# The hook fits under the 24 KB limit only when compiled through via-IR:
-FOUNDRY_PROFILE=deploy forge build --sizes
-POOL_MANAGER=... STOCK_TOKEN=... QUOTE_TOKEN=... \
-  FOUNDRY_PROFILE=deploy forge script script/DeployAfterbell.s.sol --rpc-url $RPC_URL --broadcast
-```
-
-Without `ORACLE`, the script deploys a `MockMarketOracle` seeded at `START_PRICE` (default $200).
+The hook is 23,085 bytes on the deploy profile (24,576 allowed). To get there, the share token and the TickMath and
+liquidity maths live in two small contracts the hook deploys in its constructor; this costs about 6k gas per swap and
+16k per rebalance.
 
 ## Limitations and next steps
 
-- **Oracle latency.** The edge depends on the oracle update landing before the arbitrage. With Chainlink Data Streams
-  (pull-based), the next step is to accept the signed report in `hookData` and verify it in `beforeSwap`, so every
-  swap brings its own fresh price.
-- **Curator timelock.** Curator changes are immediate today. Risk-increasing changes (wider bounds use, lower fees)
-  should go through a timelock, with risk-reducing ones immediate, as in Morpho Vault V2.
-- **Curator fee.** There is no performance fee yet.
+- **Data Streams is not tested against a live feed.** `DataStreamsOracle` follows the documented VerifierProxy
+  interface and v11 schema, but Data Streams has no free tier, so it is tested with `MockVerifierProxy` (the real
+  payload layout and digest, one signing key instead of a DON quorum).
 - **Swapper allowlist.** Afterbell allowlists LPs. Swapper permissioning is meant to come from Uniswap Permissioned
   Pools.
+- **Router settlement order.** When a swap triggers a rebalance, the hook settles its own balances inside
+  `beforeSwap`, which calls `sync`. A router that calls `sync` *before* the swap and `settle` after it would see its
+  sync overwritten and its transaction revert (nothing is lost). V4Router, and so the Universal Router, settles after
+  the swap and is unaffected. Keeping the hook's idle balance as ERC-6909 claims would remove the need to sync.
 - **Single LP class.** No per-LP lockups or withdrawal queues.
-- **Router compatibility.** When a swap triggers a rebalance, the hook settles its own balances inside `beforeSwap`,
-  which calls `sync`. A router that calls `sync` *before* the swap and `settle` after it would see its sync overwritten
-  and its transaction revert (nothing is lost). Routers that settle after the swap, like V4Router, are unaffected.
-  Keeping the hook's idle balance as ERC-6909 claims would remove the need to sync.
 - **Price range.** Oracle prices so extreme that the pool price overflows (below about $5e-8 per share for some
   token orders) make swaps revert. Withdrawals are unaffected.
 - **The simulation is a model.** It uses a scripted random walk with jumps and a single arbitrageur.
@@ -219,14 +302,18 @@ each fixed with a regression test:
 
 ## Partner integrations
 
-No partner integrations. The oracle interface mirrors the fields of Chainlink Data Streams v11 reports so a real
-feed can be plugged in later, but this project runs against a mock oracle.
+No live partner integration. The oracle side is built for **Chainlink Data Streams**: `IAfterbellOracle` carries the
+v11 (RWA Advanced) report fields, and `DataStreamsOracle` verifies signed v11 reports through the VerifierProxy
+interface. Because Data Streams has no free tier, it runs against `MockVerifierProxy` and `MockMarketOracle` here,
+and has not been tested with a real feed.
 
 ## Credits
 
 - [OpenZeppelin Uniswap Hooks](https://github.com/OpenZeppelin/uniswap-hooks): `BaseHook`, `CurrencySettler`
-- [Uniswap v4 core and periphery](https://github.com/Uniswap/v4-core): libraries, test utilities (`Deployers`),
-  `LiquidityAmounts`, `HookMiner`
-- [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts): `ERC20`, `SafeERC20`, `Math`
+- [Uniswap v4 core and periphery](https://github.com/Uniswap/v4-core): libraries, test utilities (`Deployers`,
+  `PoolSwapTest`), `LiquidityAmounts`, `HookMiner`, `V4Quoter`, `V4Router` (tests)
+- [OpenZeppelin Contracts](https://github.com/OpenZeppelin/openzeppelin-contracts): `ERC20`, `SafeERC20`, `Math`,
+  `ECDSA`
+- [Chainlink Data Streams docs](https://docs.chain.link/data-streams): v11 report schema and VerifierProxy interface
 - Design references: Arrakis and Charm (rebalance triggers, deviation checks), Morpho Vault V2 (curator/sentinel
-  split, bounds), post-mortems of Bunni v2 and Gamma (vault rounding and deposit pricing).
+  split, timelocks, bounds), post-mortems of Bunni v2 and Gamma (vault rounding and deposit pricing).
