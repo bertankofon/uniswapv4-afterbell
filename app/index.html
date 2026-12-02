@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Afterbell Pool Monitor</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #e3e1da;
+    --main: #1f6f8b; --limit: #9cc7d6; --oracle: #1d1d1b; --pool: #d9822b; --bad: #b3261e; --good: #2e7d4f;
+    --regular: #2e7d4f; --extended: #8a6d1f; --overnight: #3d5a99; --closed: #6b6a64; --halted: #b3261e; --reopen: #a14fb5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9c9b94; --line: #33322e; --oracle: #ecebe6;
+      --limit: #3b6f80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 18px 24px 6px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  header .sub { color: var(--muted); }
+  header .conn { margin-left: auto; color: var(--muted); font-size: 12px; }
+  main { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; padding: 12px 24px 24px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 12px 16px; } header { padding: 16px 16px 6px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .stat { flex: 1 1 120px; min-width: 120px; }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat .v small { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; color: #fff; font-weight: 700; letter-spacing: .6px; font-size: 13px; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 6px; min-height: 18px; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  .controls label { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px; }
+  .controls .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input, select, button { font: inherit; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 6px 10px; }
+  input { width: 110px; }
+  button { cursor: pointer; background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  button.ghost { background: transparent; color: var(--ink); }
+  button.warn { background: var(--bad); border-color: var(--bad); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  #log { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 260px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+  #log li { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  #log .t { color: var(--muted); margin-right: 6px; }
+  #toast { min-height: 20px; font-size: 13px; margin-top: 10px; }
+  .full { grid-column: 1 / -1; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Afterbell</h1>
+  <span class="sub">session-aware liquidity for a tokenized stock pool on Uniswap v4</span>
+  <span class="conn" id="conn">connecting…</span>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Market and pool</h2>
+    <div class="row">
+      <div class="stat"><div class="k">Session</div><div class="v"><span class="badge" id="session">–</span></div>
+        <div class="note" id="sessionNote"></div></div>
+      <div class="stat"><div class="k">Swap fee</div><div class="v" id="fee">–</div></div>
+      <div class="stat"><div class="k">Oracle price</div><div class="v" id="oracle">–</div></div>
+      <div class="stat"><div class="k">Pool price</div><div class="v" id="pool">–</div></div>
+    </div>
+    <svg id="ranges" viewBox="0 0 640 120" style="margin-top:14px" width="100%" role="img" aria-label="Liquidity ranges around the oracle price"></svg>
+    <div class="legend">
+      <span><i style="background:var(--main)"></i>main range</span>
+      <span><i style="background:var(--limit)"></i>limit range (leftover inventory)</span>
+      <span><i style="background:var(--oracle)"></i>oracle</span>
+      <span><i style="background:var(--pool)"></i>pool</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Vault</h2>
+    <div class="row">
+      <div class="stat"><div class="k">Value at oracle price</div><div class="v" id="value">–</div></div>
+      <div class="stat"><div class="k">Holdings</div><div class="v" id="holdings" style="font-size:16px">–</div></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div class="stat"><div class="k">Curator fee owed (10% of swap fees)</div><div class="v" id="curatorFees" style="font-size:16px">–</div></div>
+      <div class="stat"><div class="k">Halt relay</div><div class="v" id="halted" style="font-size:16px">–</div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Price history</h2>
+    <svg id="history" viewBox="0 0 640 170" width="100%" role="img" aria-label="Oracle and pool price over time"></svg>
+    <div class="legend">
+      <span><i style="background:var(--oracle)"></i>oracle</span>
+      <span><i style="background:var(--pool)"></i>pool</span>
+      <span>band colour: session</span>
+    </div>
+  </section>
+
+  <section class="panel controls" id="controls">
+    <h2>Demo controls (local chain)</h2>
+    <label>Oracle report (Chainlink v11 marketStatus)</label>
+    <div class="line">
+      <select id="status">
+        <option value="2">Regular</option><option value="1">Pre-market</option><option value="3">Post-market</option>
+        <option value="4">Overnight</option><option value="5">Closed (weekend)</option><option value="0">Unknown</option>
+      </select>
+      <input id="price" type="number" step="0.01" value="200.00" aria-label="price in USD">
+      <button id="push">Publish</button>
+    </div>
+    <label>Trade through the pool</label>
+    <div class="line">
+      <input id="usdIn" type="number" value="20000" aria-label="USD to spend"><button id="buy">Buy stock ($)</button>
+      <input id="stockIn" type="number" value="50" aria-label="stock to sell"><button id="sell">Sell stock</button>
+    </div>
+    <label>Venue, keeper, curator</label>
+    <div class="line">
+      <button class="warn" id="halt">Halt</button><button class="ghost" id="resume">Resume</button>
+      <button class="ghost" id="poke">Poke (keeper)</button><button class="ghost" id="claim">Claim curator fees</button>
+    </div>
+    <label>Time (anvil)</label>
+    <div class="line">
+      <button class="ghost" data-skip="900">+15 min</button><button class="ghost" data-skip="2700">+45 min</button>
+      <button class="ghost" data-skip="7200">+2 h</button>
+    </div>
+    <div id="toast"></div>
+  </section>
+
+  <section class="panel full">
+    <h2>Hook events</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<script type="module">
+import {
+  createPublicClient, createWalletClient, http, parseAbi, encodeAbiParameters, keccak256, pad, toHex, formatUnits,
+  decodeEventLog, decodeErrorResult, BaseError, ContractFunctionRevertedError
+} from "https://esm.sh/viem@2.21.55";
+import { privateKeyToAccount } from "https://esm.sh/viem@2.21.55/accounts";
+
+const params = new URLSearchParams(location.search);
+const RPC = params.get("rpc") || "http://127.0.0.1:8545";
+// anvil's first default account: a public test key, only ever used against a local chain
+const ANVIL_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+
+const SESSIONS = ["REGULAR", "EXTENDED", "OVERNIGHT", "CLOSED", "HALTED", "REOPEN"];
+const SESSION_COLOR = ["--regular", "--extended", "--overnight", "--closed", "--halted", "--reopen"];
+const SESSION_NOTE = [
+  "Live exchange price: tight range, 0.30%",
+  "Pre/post-market: wider range, 0.50%",
+  "Overnight quotes are thin: wider range, 0.80%",
+  "Weekend, perps-derived price: widest range, 1.50%",
+  "No trading. LPs can still withdraw",
+  "Just reopened: wide range, surge fee decaying",
+];
+
+const hookAbi = parseAbi([
+  "function currentSnapshot() view returns ((uint8 session, uint8 market, uint256 price, uint256 spreadBps, uint160 sqrtPriceX96, int24 tick, uint64 until))",
+  "function currentFee() view returns (uint24)",
+  "function halted() view returns (bool)",
+  "function baseRange() view returns (int24 lower, int24 upper)",
+  "function limitRange() view returns (int24 lower, int24 upper)",
+  "function curatorFees0() view returns (uint128)",
+  "function curatorFees1() view returns (uint128)",
+  "function poolKey() view returns (address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks)",
+  "function halt()", "function resume()", "function poke()",
+  "event SessionChanged(uint8 from, uint8 to)",
+  "event ReopenStarted(uint64 until)",
+  "event PriceMoved(uint160 fromSqrtPriceX96, uint160 toSqrtPriceX96)",
+  "event Rebalanced(uint8 indexed session, int24 tick, int24 baseLower, int24 baseUpper, int24 limitLower, int24 limitUpper)",
+  "event Halted(address indexed by)", "event Resumed(address indexed by)",
+  "event Deposit(address indexed sender, address indexed to, uint256 shares, uint256 amount0, uint256 amount1)",
+  "event Withdraw(address indexed owner, address indexed to, uint256 shares, uint256 amount0, uint256 amount1)",
+  "event CuratorFeesClaimed(address indexed to, uint256 amount0, uint256 amount1)",
+]);
+const lensAbi = parseAbi(["function totalAmounts(address hook) view returns (uint256 total0, uint256 total1)"]);
+const managerAbi = parseAbi(["function extsload(bytes32 slot) view returns (bytes32)"]);
+const oracleAbi = parseAbi(["function push(uint32 status, uint256 mid, uint256 spreadBps)"]);
+const curatorAbi = parseAbi(["function claimFees() returns (uint256, uint256)"]);
+const routerAbi = parseAbi([
+  "function swap((address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks) key, (bool zeroForOne, int256 amountSpecified, uint160 sqrtPriceLimitX96) params, (bool takeClaims, bool settleUsingBurn) testSettings, bytes hookData) payable returns (int256)",
+]);
+const MIN_SQRT = 4295128739n + 1n;
+const MAX_SQRT = 1461446703485210103287273052203988822378723970342n - 1n;
+
+const $ = (id) => document.getElementById(id);
+const pub = createPublicClient({ transport: http(RPC) });
+let wallet, account, d, key, poolId, stockIs0, chainId;
+const history = [];
+
+const usd = (x, dp = 2) => "$" + Number(x).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+
+async function init() {
+  chainId = await pub.getChainId();
+  const res = await fetch(`../deployments/${chainId}.json`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`no deployments/${chainId}.json: run script/DemoDeploy.s.sol first`);
+  d = await res.json();
+  const k = await pub.readContract({ address: d.hook, abi: hookAbi, functionName: "poolKey" });
+  key = { currency0: k[0], currency1: k[1], fee: k[2], tickSpacing: k[3], hooks: k[4] };
+  stockIs0 = key.currency0.toLowerCase() === d.stock.toLowerCase();
+  poolId = keccak256(encodeAbiParameters(
+    [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }],
+    [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]));
+  if (chainId === 31337) {
+    account = privateKeyToAccount(ANVIL_KEY);
+    wallet = createWalletClient({ account, transport: http(RPC) });
+  } else {
+    document.querySelectorAll("#controls button, #controls input, #controls select").forEach((e) => (e.disabled = true));
+    $("toast").textContent = "Read-only on this chain.";
+  }
+  $("conn").textContent = `chain ${chainId} · hook ${d.hook.slice(0, 8)}…${d.hook.slice(-4)}`;
+}
+
+// USD per stock from a pool sqrtPriceX96 (stock 18 decimals, USD 6).
+function priceFromSqrt(sqrtP) {
+  const s = Number(sqrtP) / 2 ** 96;
+  const raw = s * s; // raw token1 per raw token0
+  return stockIs0 ? raw * 1e12 : 1e12 / raw;
+}
+const priceAtTick = (t) => { const raw = Math.pow(1.0001, t); return stockIs0 ? raw * 1e12 : 1e12 / raw; };
+
+async function poolSqrtPrice() {
+  const slot = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [poolId, 6n]));
+  const word = await pub.readContract({ address: d.poolManager, abi: managerAbi, functionName: "extsload", args: [slot] });
+  return BigInt(word) & ((1n << 160n) - 1n);
+}
+
+async function refresh() {
+  const [snap, fee, halted, base, limit, f0, f1, totals, sqrtP, block] = await Promise.all([
+    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "currentSnapshot" }),
+    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "currentFee" }),
+    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "halted" }),
+    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "baseRange" }),
+    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "limitRange" }),
+    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "curatorFees0" }),
+    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "curatorFees1" }),
+    pub.readContract({ address: d.lens, abi: lensAbi, functionName: "totalAmounts", args: [d.hook] }),
+    poolSqrtPrice(),
+    pub.getBlock(),
+  ]);
+  const session = Number(snap.session);
+  const oracle = snap.price === 0n ? null : Number(formatUnits(snap.price, 18));
+  const pool = priceFromSqrt(sqrtP);
+
+  const badge = $("session");
+  badge.textContent = SESSIONS[session];
+  badge.style.background = `var(${SESSION_COLOR[session]})`;
+  let note = SESSION_NOTE[session];
+  if (session === 5) {
+    const left = Number(snap.until) - Number(block.timestamp);
+    note += left > 0 ? ` · ${Math.ceil(left / 60)} min left` : "";
+  }
+  $("sessionNote").textContent = note;
+  $("fee").textContent = (Number(fee) / 1e4).toFixed(2) + "%";
+  $("oracle").textContent = oracle === null ? "—" : usd(oracle);
+  $("pool").textContent = usd(pool);
+
+  const [st, us] = stockIs0 ? [totals[0], totals[1]] : [totals[1], totals[0]];
+  const stockAmt = Number(formatUnits(st, 18)), usdAmt = Number(formatUnits(us, 6));
+  const mark = oracle ?? pool;
+  $("value").textContent = usd(usdAmt + stockAmt * mark, 0);
+  $("holdings").textContent = `${stockAmt.toFixed(2)} stock + ${usd(usdAmt, 0)}`;
+  const [cs, cu] = stockIs0 ? [f0, f1] : [f1, f0];
+  $("curatorFees").textContent = `${Number(formatUnits(cs, 18)).toFixed(4)} stock + ${usd(Number(formatUnits(cu, 6)))}`;
+  $("halted").innerHTML = halted ? `<span style="color:var(--bad)">halted</span>` : "trading allowed";
+
+  drawRanges(base, limit, oracle, pool);
+  const t = Number(block.timestamp);
+  const last = history[history.length - 1];
+  if (!last || last.t !== t || last.pool !== pool || last.oracle !== oracle || last.session !== session) {
+    history.push({ t, oracle, pool, session });
+    if (history.length > 400) history.shift();
+  }
+  drawHistory();
+}
+
+function drawRanges(base, limit, oracle, pool) {
+  const W = 640, H = 120, padX = 30;
+  const ranges = [];
+  // Main range labels go above the bar, limit range labels below, so they never collide.
+  if (base[0] !== base[1]) ranges.push({ a: priceAtTick(base[0]), b: priceAtTick(base[1]), c: "var(--main)", y: 34, h: 26, ly: 29 });
+  if (limit[0] !== limit[1]) ranges.push({ a: priceAtTick(limit[0]), b: priceAtTick(limit[1]), c: "var(--limit)", y: 64, h: 14, ly: 92 });
+  const xs = ranges.flatMap((r) => [r.a, r.b]).concat([pool]).concat(oracle ? [oracle] : []);
+  let lo = Math.min(...xs), hi = Math.max(...xs);
+  const pad = (hi - lo) * 0.08 || hi * 0.05; lo -= pad; hi += pad;
+  const X = (p) => padX + (p - lo) / (hi - lo) * (W - 2 * padX);
+  let svg = "";
+  for (const r of ranges) {
+    const a = Math.min(r.a, r.b), b = Math.max(r.a, r.b);
+    svg += `<rect x="${X(a)}" y="${r.y}" width="${Math.max(2, X(b) - X(a))}" height="${r.h}" rx="3" fill="${r.c}"/>`;
+    svg += `<text x="${X(a)}" y="${r.ly}" text-anchor="start">${usd(a)}</text><text x="${X(b)}" y="${r.ly}" text-anchor="end">${usd(b)}</text>`;
+  }
+  if (ranges.length === 0) svg += `<text x="${W / 2}" y="55" text-anchor="middle">no liquidity deployed</text>`;
+  svg += `<line x1="${X(pool)}" x2="${X(pool)}" y1="14" y2="96" stroke="var(--pool)" stroke-width="2.5" stroke-dasharray="5 3"/>`;
+  svg += `<text x="${X(pool)}" y="110" text-anchor="middle" style="fill:var(--pool)">pool</text>`;
+  if (oracle) {
+    svg += `<line x1="${X(oracle)}" x2="${X(oracle)}" y1="14" y2="96" stroke="var(--oracle)" stroke-width="2"/>`;
+    svg += `<text x="${X(oracle)}" y="110" text-anchor="middle" style="fill:var(--ink)" dy="${Math.abs(X(oracle) - X(pool)) < 40 ? -98 : 0}">oracle</text>`;
+  }
+  $("ranges").innerHTML = svg;
+}
+
+function drawHistory() {
+  const W = 640, H = 170, padL = 48, padR = 10, padT = 10, padB = 22;
+  if (history.length < 2) { $("history").innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">waiting for changes…</text>`; return; }
+  const vals = history.flatMap((h) => [h.pool].concat(h.oracle ? [h.oracle] : []));
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.1 || hi * 0.01; lo -= pad; hi += pad;
+  const n = history.length;
+  const X = (i) => padL + i / (n - 1) * (W - padL - padR);
+  const Y = (p) => padT + (hi - p) / (hi - lo) * (H - padT - padB);
+  let svg = "";
+  for (let i = 0; i < n - 1; i++) {
+    svg += `<rect x="${X(i)}" y="${padT}" width="${X(i + 1) - X(i) + 0.5}" height="${H - padT - padB}" fill="var(${SESSION_COLOR[history[i].session]})" opacity=".12"/>`;
+  }
+  for (let k = 0; k <= 3; k++) {
+    const p = lo + (hi - lo) * k / 3;
+    svg += `<line x1="${padL}" x2="${W - padR}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${padL - 6}" y="${Y(p) + 4}" text-anchor="end">${usd(p, 0)}</text>`;
+  }
+  const path = (f) => history.map((h, i) => (f(h) == null ? null : `${X(i)},${Y(f(h))}`)).filter(Boolean).join(" ");
+  svg += `<polyline points="${path((h) => h.oracle)}" fill="none" stroke="var(--oracle)" stroke-width="2"/>`;
+  svg += `<polyline points="${path((h) => h.pool)}" fill="none" stroke="var(--pool)" stroke-width="2" stroke-dasharray="5 3"/>`;
+  $("history").innerHTML = svg;
+}
+
+const EVENT_TEXT = {
+  SessionChanged: (a) => `market session ${SESSIONS[a.from]} → ${SESSIONS[a.to]}`,
+  ReopenStarted: (a) => `reopen window started (surge fee until ${new Date(Number(a.until) * 1000).toISOString().slice(11, 16)} UTC)`,
+  PriceMoved: (a) => `empty pool moved for free: ${usd(priceFromSqrt(a.fromSqrtPriceX96))} → ${usd(priceFromSqrt(a.toSqrtPriceX96))}`,
+  Rebalanced: (a) => {
+    if (a.baseLower === a.baseUpper) return `liquidity pulled (${SESSIONS[a.session]})`;
+    const [lo, hi] = [priceAtTick(a.baseLower), priceAtTick(a.baseUpper)].sort((x, y) => x - y);
+    return `re-centred for ${SESSIONS[a.session]} around ${usd(priceAtTick(a.tick))}: main range ${usd(lo)} – ${usd(hi)}`;
+  },
+  Halted: () => "halted by the halt relay / venue", Resumed: () => "resumed",
+  Deposit: () => "LP deposit", Withdraw: () => "LP withdrawal",
+  CuratorFeesClaimed: () => "curator fees claimed",
+};
+
+let lastLogBlock = 0n;
+const items = [];
+async function refreshLog() {
+  const head = await pub.getBlockNumber();
+  if (head < lastLogBlock) return;
+  const logs = await pub.getLogs({ address: d.hook, fromBlock: lastLogBlock, toBlock: head });
+  lastLogBlock = head + 1n;
+  for (const l of logs) {
+    try {
+      const ev = decodeEventLog({ abi: hookAbi, data: l.data, topics: l.topics });
+      const f = EVENT_TEXT[ev.eventName];
+      if (f) items.unshift(`<li><span class="t">#${l.blockNumber}</span>${f(ev.args)}</li>`);
+    } catch {}
+  }
+  $("log").innerHTML = items.slice(0, 60).join("");
+}
+
+const errorsAbi = parseAbi([
+  "error WrappedError(address target, bytes4 selector, bytes reason, bytes details)",
+  "error TradingHalted()", "error SessionDisabled(uint8 session)", "error PriceDeviation(int24 poolTick, int24 oracleTick)",
+  "error NotOwner()", "error NotVenue()", "error NotHaltAuthority()", "error HaltedByVenue()",
+]);
+
+function reason(e) {
+  if (!(e instanceof BaseError)) return String(e);
+  const r = e.walk((x) => x instanceof ContractFunctionRevertedError);
+  const decoded = r?.data;
+  if (decoded?.errorName === "WrappedError") {
+    // The PoolManager wraps a hook's revert: show the hook's own error.
+    try {
+      const inner = decodeErrorResult({ abi: errorsAbi, data: decoded.args[2] });
+      return inner.errorName + (inner.args?.length ? `(${inner.args.map((x) => SESSIONS[Number(x)] ?? x).join(", ")})` : "");
+    } catch { return "reverted inside the hook"; }
+  }
+  return decoded?.errorName || e.shortMessage || e.message;
+}
+
+async function send(label, req) {
+  const toast = $("toast");
+  toast.style.color = "var(--muted)"; toast.textContent = `${label}…`;
+  try {
+    await pub.simulateContract({ ...req, abi: [...req.abi, ...errorsAbi], account });
+    const hash = await wallet.writeContract({ ...req, chain: null, gas: 3_000_000n });
+    const rc = await pub.waitForTransactionReceipt({ hash });
+    if (rc.status !== "success") throw new Error("reverted");
+    toast.style.color = "var(--good)"; toast.textContent = `${label}: done (gas ${rc.gasUsed.toLocaleString()})`;
+  } catch (e) {
+    toast.style.color = "var(--bad)"; toast.textContent = `${label} reverted: ${reason(e)}`;
+  }
+  await tick();
+}
+
+function swapReq(zeroForOne, amountIn) {
+  return { address: d.router, abi: routerAbi, functionName: "swap", args: [key,
+    { zeroForOne, amountSpecified: -amountIn, sqrtPriceLimitX96: zeroForOne ? MIN_SQRT : MAX_SQRT },
+    { takeClaims: false, settleUsingBurn: false }, "0x"] };
+}
+
+function wire() {
+  $("push").onclick = () => {
+    const cents = BigInt(Math.round(Number($("price").value) * 100));
+    send("publish oracle report", { address: d.oracle, abi: oracleAbi, functionName: "push", args: [Number($("status").value), cents * 10n ** 16n, 10n] });
+  };
+  $("buy").onclick = () => send("buy", swapReq(!stockIs0, BigInt(Math.round(Number($("usdIn").value))) * 10n ** 6n));
+  $("sell").onclick = () => send("sell", swapReq(stockIs0, BigInt(Math.round(Number($("stockIn").value))) * 10n ** 18n));
+  $("halt").onclick = () => send("halt", { address: d.hook, abi: hookAbi, functionName: "halt" });
+  $("resume").onclick = () => send("resume", { address: d.hook, abi: hookAbi, functionName: "resume" });
+  $("poke").onclick = () => send("poke", { address: d.hook, abi: hookAbi, functionName: "poke" });
+  $("claim").onclick = () => send("claim curator fees", { address: d.curator, abi: curatorAbi, functionName: "claimFees" });
+  document.querySelectorAll("[data-skip]").forEach((b) => (b.onclick = async () => {
+    await pub.request({ method: "evm_increaseTime", params: [toHex(Number(b.dataset.skip))] });
+    await pub.request({ method: "evm_mine", params: [] });
+    $("toast").style.color = "var(--muted)"; $("toast").textContent = `+${Number(b.dataset.skip) / 60} min`;
+    await tick();
+  }));
+}
+
+async function tick() {
+  try { await refresh(); await refreshLog(); }
+  catch (e) { $("conn").textContent = "error: " + (e.shortMessage || e.message); }
+}
+
+init().then(() => { wire(); tick(); setInterval(tick, 2000); })
+  .catch((e) => { $("conn").textContent = e.message; });
+</script>
+</body>
+</html>
