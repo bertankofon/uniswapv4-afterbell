@@ -124,8 +124,19 @@ contract AfterbellCurator {
 
     /// @notice True if moving `session` to `p` cannot make the pool riskier for LPs: not switching a session on, no
     /// lower fee, no narrower range, no looser drift threshold.
+    /// @dev Checked against both what applies now (clamped to the venue's bounds) and the stored choice that applies
+    /// again once the venue relaxes its bounds. Otherwise, while the venue clamps, the owner could replace the stored
+    /// values with riskier ones that look equal to the clamped ones, and they would take effect without a timelock as
+    /// soon as the venue lifted the clamp.
     function reducesRisk(Session session, AfterbellConfig.SessionParams calldata p) public view returns (bool) {
-        AfterbellConfig.SessionParams memory c = hook.effectiveParams(session);
+        return _noRiskier(p, hook.effectiveParams(session)) && _noRiskier(p, hook.sessionParams(session));
+    }
+
+    function _noRiskier(AfterbellConfig.SessionParams calldata p, AfterbellConfig.SessionParams memory c)
+        internal
+        pure
+        returns (bool)
+    {
         return (!p.enabled || c.enabled) && p.fee >= c.fee && p.halfWidth >= c.halfWidth && p.driftTicks <= c.driftTicks;
     }
 
@@ -162,10 +173,14 @@ contract AfterbellCurator {
         emit PerformanceFeeRevoked(msg.sender);
     }
 
-    /// @notice Collects the accrued performance fees from the hook and forwards them to the owner. Anyone can call.
+    /// @notice Collects the accrued performance fees from the hook and forwards everything this contract holds in
+    /// the pool's tokens to the owner (also fees the hook paid out when the venue replaced this curator). Anyone can
+    /// call.
     function claimFees() external returns (uint256 amount0, uint256 amount1) {
-        (amount0, amount1) = hook.claimCuratorFees();
+        if (hook.curator() == address(this)) hook.claimCuratorFees();
         (Currency c0, Currency c1,,,) = hook.poolKey();
+        amount0 = IERC20(Currency.unwrap(c0)).balanceOf(address(this));
+        amount1 = IERC20(Currency.unwrap(c1)).balanceOf(address(this));
         if (amount0 > 0) IERC20(Currency.unwrap(c0)).safeTransfer(owner, amount0);
         if (amount1 > 0) IERC20(Currency.unwrap(c1)).safeTransfer(owner, amount1);
         emit FeesForwarded(owner, amount0, amount1);

@@ -73,8 +73,10 @@ timelock, during which LPs can leave and the guardian can revoke it. The guardia
 time, and the strategist cannot remove the guardian.
 
 **Performance fee.** The curator takes its cut (venue cap, hard cap 20%) only from swap fees, at the moment the hook
-collects them, and never from principal. The cut is held apart from the vault until claimed; share maths and
-rebalances never touch it, and an invariant checks it is always fully backed.
+collects them, and never from principal. The cut is held apart from the vault until the curator claims it; share
+maths and rebalances never touch it, and an invariant checks it is always fully backed. Before the rate or the cap
+changes, and before the venue replaces the curator, the hook collects every fee earned so far at the old terms, so no
+change reaches back.
 
 ### Vault
 
@@ -150,9 +152,11 @@ forge test --match-contract WeekReplay -vv --threads 1   # writes demo/*.csv (ab
 python3 demo/plot.py                                      # writes demo/*.png
 ```
 
-The simulation assumes the oracle update lands before the arbitrageur's trade. With signed reports in `hookData` that
-is something the pool can rely on rather than hope for: a trade carrying a newer report moves the range before it
-executes (`test_swapWithReportRecentresBeforeTheTrade`).
+The simulation assumes the oracle update lands before the arbitrageur's trade. With signed reports in `hookData`, any
+trader or keeper can make that happen: a trade carrying a newer report moves the range before it executes
+(`test_swapWithReportRecentresBeforeTheTrade`). An arbitrageur will not bring a report that hurts them, though, so
+with a pull oracle the pool is only as fresh as the last report someone brought; such deployments should set a short
+`maxStaleness`.
 
 ## Try it
 
@@ -205,7 +209,7 @@ warm-storage context and underestimates the first deposit and rebalances.
 
 ## Tests
 
-242 tests, all passing on both the default and the via-IR deploy profile. Every hook test file also runs with the
+252 tests, all passing on both the default and the via-IR deploy profile. Every hook test file also runs with the
 stock as `currency1` (the pool price is then the inverse of the oracle price).
 
 | File | Covers |
@@ -266,7 +270,7 @@ app/index.html              dashboard
 demo/                       simulation results, charts, scripted local week
 ```
 
-The hook is 23,085 bytes on the deploy profile (24,576 allowed). To get there, the share token and the TickMath and
+The hook is 24,216 bytes on the deploy profile (24,576 allowed). To get there, the share token and the TickMath and
 liquidity maths live in two small contracts the hook deploys in its constructor; this costs about 6k gas per swap and
 16k per rebalance.
 
@@ -274,7 +278,10 @@ liquidity maths live in two small contracts the hook deploys in its constructor;
 
 - **Signed reports are tested with a mock verifier.** `DataStreamsOracle` follows the documented Data Streams
   VerifierProxy interface and v11 schema, but it has only been run against `MockVerifierProxy` (the same payload
-  layout and digest, one signing key instead of a DON quorum), not a live feed.
+  layout and digest, one signing key instead of a DON quorum), not a live feed. It passes an empty fee payload, as
+  under subscription billing; a verifier that charges fees onchain would need the oracle to hold and approve them.
+- **Any non-empty `hookData` is read as a signed report.** A router that passes `hookData` for another purpose to
+  this pool would see its swap revert.
 - **Swapper allowlist.** Afterbell allowlists LPs. Swapper permissioning is meant to come from Uniswap Permissioned
   Pools.
 - **Router settlement order.** When a swap triggers a rebalance, the hook settles its own balances inside
@@ -302,6 +309,15 @@ each fixed with a regression test:
 | An unconfigured REOPEN slot meant a one-tick range and no spread floor | REOPEN falls back to the market session |
 | The halt relay could lift a venue-imposed halt | only the venue can |
 | `currentFee()` missed a reopen not yet recorded | views compute pending reopens |
+
+A second pass over the code added in the last days (signed reports, performance fee, timelocked curator, the share
+and maths split) found three more, also fixed with regression tests:
+
+| Finding | Fix |
+|---|---|
+| Anyone could trigger the hook's fee payout, so fees landed in `AfterbellCurator` outside its own claim and stayed there | only the curator can claim; `AfterbellCurator.claimFees` forwards everything it holds |
+| While the venue clamped a session's bounds, parameters equal to the clamped ones passed as "no riskier" and skipped the timelock, then took effect when the bounds were relaxed | a change must be no riskier than both the clamped and the stored parameters |
+| A performance-fee raise also took its cut of fees earned before it but not yet collected | fees are collected at the old rate before the rate, the cap or the curator changes |
 
 ## Partner integrations
 

@@ -123,7 +123,8 @@ contract PerformanceFeeTest is AfterbellFixture {
         uint256 owed1 = hook.curatorFees1();
         (uint256 c0, uint256 c1) = _curatorBalances();
 
-        (uint256 paid0, uint256 paid1) = hook.claimCuratorFees(); // anyone can trigger it
+        vm.prank(curator);
+        (uint256 paid0, uint256 paid1) = hook.claimCuratorFees();
         (uint256 d0, uint256 d1) = _curatorBalances();
 
         assertEq(paid0, owed0);
@@ -142,6 +143,7 @@ contract PerformanceFeeTest is AfterbellFixture {
         hook.withdraw(shares, 0, 0, alice);
         assertGt(hook.curatorFees0() + hook.curatorFees1(), 0);
 
+        vm.prank(curator);
         hook.claimCuratorFees();
         assertEq(hook.curatorFees0() + hook.curatorFees1(), 0);
     }
@@ -157,11 +159,64 @@ contract PerformanceFeeTest is AfterbellFixture {
         (uint256 a0, uint256 a1) = hook.withdraw(shares, 0, 0, alice);
         vm.revertToState(snap);
 
+        vm.prank(curator);
         hook.claimCuratorFees();
         vm.prank(alice);
         (uint256 b0, uint256 b1) = hook.withdraw(shares, 0, 0, alice);
         assertEq(a0, b0);
         assertEq(a1, b1);
+    }
+
+    /// Found in review: if anyone could claim, a curator contract that forwards what its own claim returns would
+    /// receive the tokens unannounced and never forward them.
+    function test_onlyTheCuratorClaims() public {
+        _trade(5);
+        vm.prank(alice);
+        vm.expectRevert(AfterbellConfig.NotCurator.selector);
+        hook.claimCuratorFees();
+    }
+
+    /// Claiming also collects what the positions earned so far, so the curator is paid up to date.
+    function test_claimCollectsFirst() public {
+        _trade(20);
+        (,, uint256 cut0, uint256 cut1) = _uncollectedFees();
+        (uint256 c0, uint256 c1) = _curatorBalances();
+        vm.prank(curator);
+        hook.claimCuratorFees();
+        (uint256 d0, uint256 d1) = _curatorBalances();
+        assertEq(d0 - c0, cut0);
+        assertEq(d1 - c1, cut1);
+    }
+
+    /// Found in review: a fee raise used to apply to fees earned before it but not yet collected. Now fees are
+    /// collected at the old rate before the rate changes.
+    function test_feeChangeIsNotRetroactive() public {
+        vm.prank(curator);
+        hook.setPerformanceFee(0);
+        _trade(20); // earned at 0%
+        vm.prank(curator);
+        hook.setPerformanceFee(200_000);
+        _forceCollect();
+        assertEq(hook.curatorFees0() + hook.curatorFees1(), 0, "nothing earned at 0% goes to the curator");
+
+        _trade(20); // earned at 20%
+        (,, uint256 cut0, uint256 cut1) = _uncollectedFeesAt(200_000);
+        hook.setPerformanceFeeCap(0); // the venue cutting the cap is not retroactive either
+        assertEq(hook.curatorFees0(), cut0);
+        assertEq(hook.curatorFees1(), cut1);
+    }
+
+    /// When the venue replaces the curator, the outgoing one is paid what it earned and the new one starts from zero.
+    function test_replacedCuratorIsPaidUpToDate() public {
+        _trade(20);
+        (,, uint256 cut0, uint256 cut1) = _uncollectedFees();
+        (uint256 c0, uint256 c1) = _curatorBalances();
+        address next = makeAddr("nextCurator");
+        hook.setCurator(next);
+        (uint256 d0, uint256 d1) = _curatorBalances();
+        assertEq(d0 - c0, cut0);
+        assertEq(d1 - c1, cut1);
+        assertEq(hook.curatorFees0() + hook.curatorFees1(), 0);
     }
 
     /// With the fee at zero nothing accrues (the default).
@@ -191,26 +246,31 @@ contract PerformanceFeeTest is AfterbellFixture {
         hook.poke();
     }
 
-    /// Fees the hook's ranges have earned but not collected, and the cut the hook will take, range by range.
     function _uncollectedFees() internal view returns (uint256 f0, uint256 f1, uint256 cut0, uint256 cut1) {
+        return _uncollectedFeesAt(PF);
+    }
+
+    /// Fees the hook's ranges have earned but not collected, and the cut at `pf`, range by range.
+    function _uncollectedFeesAt(uint256 pf) internal view returns (uint256 f0, uint256 f1, uint256 cut0, uint256 cut1) {
         for (uint256 i; i < 2; i++) {
-            (int24 lo, int24 hi) = i == 0 ? hook.baseRange() : hook.limitRange();
-            if (lo == hi) continue;
-            bytes32 salt = bytes32(i);
-            (uint128 liq, uint256 last0, uint256 last1) =
-                manager.getPositionInfo(poolId, Position.calculatePositionKey(address(hook), lo, hi, salt));
-            if (liq == 0) continue;
-            (uint256 in0, uint256 in1) = manager.getFeeGrowthInside(poolId, lo, hi);
-            uint256 r0;
-            uint256 r1;
-            unchecked {
-                r0 = FullMath.mulDiv(in0 - last0, liq, FixedPoint128.Q128);
-                r1 = FullMath.mulDiv(in1 - last1, liq, FixedPoint128.Q128);
-            }
+            (uint256 r0, uint256 r1) = _rangeFees(i);
             f0 += r0;
             f1 += r1;
-            cut0 += r0 * PF / 1e6;
-            cut1 += r1 * PF / 1e6;
+            cut0 += r0 * pf / 1e6;
+            cut1 += r1 * pf / 1e6;
+        }
+    }
+
+    function _rangeFees(uint256 i) internal view returns (uint256 r0, uint256 r1) {
+        (int24 lo, int24 hi) = i == 0 ? hook.baseRange() : hook.limitRange();
+        if (lo == hi) return (0, 0);
+        (uint128 liq, uint256 last0, uint256 last1) =
+            manager.getPositionInfo(poolId, Position.calculatePositionKey(address(hook), lo, hi, bytes32(i)));
+        if (liq == 0) return (0, 0);
+        (uint256 in0, uint256 in1) = manager.getFeeGrowthInside(poolId, lo, hi);
+        unchecked {
+            r0 = FullMath.mulDiv(in0 - last0, liq, FixedPoint128.Q128);
+            r1 = FullMath.mulDiv(in1 - last1, liq, FixedPoint128.Q128);
         }
     }
 

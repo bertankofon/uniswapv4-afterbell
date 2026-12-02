@@ -116,6 +116,54 @@ contract CuratorTimelockTest is AfterbellFixture {
         cur.submitSessionParams(Session.REGULAR, p);
     }
 
+    /// Found in review: while the venue clamps a session, parameters equal to the clamped ones looked "no riskier"
+    /// and applied at once, then took effect when the venue relaxed its bounds. They now have to be no riskier than
+    /// the stored choice too.
+    function test_venueClampOpensNoTimelockBypass() public {
+        AfterbellConfig.SessionBounds memory b = hook.sessionBounds(Session.REGULAR);
+        uint24 maxFee = b.maxFee;
+        int24 maxWidth = b.maxHalfWidth;
+        b.maxFee = 1000;
+        b.maxHalfWidth = 120;
+        hook.setBounds(Session.REGULAR, b);
+
+        AfterbellConfig.SessionParams memory p =
+            AfterbellConfig.SessionParams({enabled: true, fee: 1000, halfWidth: 120, driftTicks: 120});
+        vm.prank(strategist);
+        cur.submitSessionParams(Session.REGULAR, p);
+        assertGt(cur.pendingParams(Session.REGULAR).validAt, 0, "queued, not applied");
+
+        b.maxFee = maxFee;
+        b.maxHalfWidth = maxWidth;
+        hook.setBounds(Session.REGULAR, b);
+        assertEq(hook.effectiveParams(Session.REGULAR).fee, FEE_REGULAR, "LPs keep the terms they were given");
+        assertEq(hook.effectiveParams(Session.REGULAR).halfWidth, HW_REGULAR);
+    }
+
+    /// Found in review: fees the hook paid to this contract outside `claimFees` (for example when the venue replaced
+    /// it as curator) were stuck. `claimFees` now forwards everything it holds.
+    function test_feesPaidOnReplacementReachTheOwner() public {
+        vm.prank(strategist);
+        cur.submitPerformanceFee(100_000);
+        skip(1 days);
+        cur.acceptPerformanceFee();
+        _skipReopen();
+        _skipReopen();
+        for (uint256 i; i < 10; i++) {
+            _sellStock(_buyStock(5_000e6));
+        }
+        hook.setCurator(makeAddr("nextCurator")); // the hook pays the outgoing curator contract
+        uint256 held0 = key.currency0.balanceOf(address(cur));
+        uint256 held1 = key.currency1.balanceOf(address(cur));
+        assertGt(held0 + held1, 0);
+
+        uint256 before0 = key.currency0.balanceOf(strategist);
+        uint256 before1 = key.currency1.balanceOf(strategist);
+        cur.claimFees();
+        assertEq(key.currency0.balanceOf(strategist) - before0, held0);
+        assertEq(key.currency1.balanceOf(strategist) - before1, held1);
+    }
+
     // ---------------------------------------------------------------------
     // Performance fee, timelock, guardian
     // ---------------------------------------------------------------------

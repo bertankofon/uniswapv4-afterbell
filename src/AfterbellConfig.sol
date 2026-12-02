@@ -101,7 +101,10 @@ abstract contract AfterbellConfig {
     // Venue
     // ---------------------------------------------------------------------
 
+    /// @notice Fees the outgoing curator earned are collected and paid to it first: a new curator never receives
+    /// fees from before its time.
     function setCurator(address curator_) external onlyVenue {
+        _settleCuratorFees();
         curator = curator_;
         emit CuratorSet(curator_);
     }
@@ -136,6 +139,7 @@ abstract contract AfterbellConfig {
     /// @notice Lowering the cap takes effect immediately, also on a fee the curator already set.
     function setPerformanceFeeCap(uint24 cap) external onlyVenue {
         if (cap > MAX_PERFORMANCE_FEE) revert InvalidBounds();
+        _collectFees();
         performanceFeeCap = cap;
         emit PerformanceFeeCapSet(cap);
     }
@@ -165,10 +169,12 @@ abstract contract AfterbellConfig {
     }
 
     /// @notice The curator's cut of the swap fees earned from now on. Fees are only ever taken from swap fees the
-    /// vault collects, never from principal.
+    /// vault collects, never from principal. Fees earned so far are collected at the old rate first, so a change
+    /// never reaches back.
     function setPerformanceFee(uint24 fee) external {
         if (msg.sender != curator) revert NotCurator();
         if (fee > performanceFeeCap) revert OutsideBounds();
+        _collectFees();
         performanceFee = fee;
         emit PerformanceFeeSet(fee);
     }
@@ -197,9 +203,20 @@ abstract contract AfterbellConfig {
     /// @dev Lets the hook record the halt as a market transition.
     function _onHaltChange(bool isHalted) internal virtual;
 
+    /// @dev Collects every fee the vault's positions have earned, taking the curator's cut at the current rate.
+    function _collectFees() internal virtual;
+
+    /// @dev Collects, then pays everything owed to the current curator.
+    function _settleCuratorFees() internal virtual;
+
     // ---------------------------------------------------------------------
     // Views
     // ---------------------------------------------------------------------
+
+    /// @notice The curator's stored choice for `session`, before clamping to the venue's bounds.
+    function sessionParams(Session session) external view returns (SessionParams memory) {
+        return _params[uint8(session)];
+    }
 
     function sessionBounds(Session session) external view returns (SessionBounds memory) {
         return _bounds[uint8(session)];

@@ -74,7 +74,8 @@ contract AfterbellHook is BaseHook, AfterbellConfig, IUnlockCallback {
     enum Action {
         POKE,
         DEPOSIT,
-        WITHDRAW
+        WITHDRAW,
+        COLLECT
     }
 
     error MustUseDynamicFee();
@@ -310,13 +311,29 @@ contract AfterbellHook is BaseHook, AfterbellConfig, IUnlockCallback {
         poolManager.unlock(abi.encode(Action.POKE, bytes("")));
     }
 
-    /// @notice Pays the accrued performance fees to the curator. Anyone can trigger it.
+    /// @notice Collects the fees earned so far and pays the curator its performance fees.
+    /// @dev Only the curator can call it: if anyone could, a curator contract that forwards what its own claim
+    /// returns would see the tokens arrive unannounced.
     function claimCuratorFees() external returns (uint256 amount0, uint256 amount1) {
+        if (msg.sender != curator) revert NotCurator();
+        return _payCurator();
+    }
+
+    function _collectFees() internal override {
+        if (_isDeployed()) poolManager.unlock(abi.encode(Action.COLLECT, bytes("")));
+    }
+
+    function _settleCuratorFees() internal override {
+        if (curator != address(0)) _payCurator();
+    }
+
+    function _payCurator() internal returns (uint256 amount0, uint256 amount1) {
+        _collectFees();
         (amount0, amount1) = (curatorFees0, curatorFees1);
         (curatorFees0, curatorFees1) = (0, 0);
         address to = curator;
-        IERC20(Currency.unwrap(poolKey.currency0)).safeTransfer(to, amount0);
-        IERC20(Currency.unwrap(poolKey.currency1)).safeTransfer(to, amount1);
+        if (amount0 > 0) IERC20(Currency.unwrap(poolKey.currency0)).safeTransfer(to, amount0);
+        if (amount1 > 0) IERC20(Currency.unwrap(poolKey.currency1)).safeTransfer(to, amount1);
         emit CuratorFeesClaimed(to, amount0, amount1);
     }
 
@@ -330,7 +347,14 @@ contract AfterbellHook is BaseHook, AfterbellConfig, IUnlockCallback {
             return "";
         }
         if (action == Action.DEPOSIT) return _depositUnlocked(key, params);
-        return _withdrawUnlocked(key, params);
+        if (action == Action.WITHDRAW) return _withdrawUnlocked(key, params);
+
+        // COLLECT: touching a position with zero liquidity change collects its fees (and takes the curator's cut).
+        PoolId id = key.toId();
+        if (_liquidityOf(id, baseRange, BASE_SALT) > 0) _modify(key, baseRange, 0, BASE_SALT);
+        if (_liquidityOf(id, limitRange, LIMIT_SALT) > 0) _modify(key, limitRange, 0, LIMIT_SALT);
+        _settleAll(key);
+        return "";
     }
 
     function _depositUnlocked(PoolKey memory key, bytes memory params) internal returns (bytes memory) {

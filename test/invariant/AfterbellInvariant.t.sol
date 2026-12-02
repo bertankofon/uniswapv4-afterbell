@@ -178,6 +178,7 @@ contract Handler is CommonBase, StdUtils {
 
     /// The curator's fees can be claimed at any point; this must never fail or touch the LPs' share.
     function claimCuratorFees() external {
+        vm.prank(hook.curator());
         hook.claimCuratorFees();
         claims++;
     }
