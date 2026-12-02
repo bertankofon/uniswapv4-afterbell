@@ -3,11 +3,9 @@ pragma solidity ^0.8.26;
 
 import {BaseHook} from "@openzeppelin/uniswap-hooks/src/base/BaseHook.sol";
 import {CurrencySettler} from "@openzeppelin/uniswap-hooks/src/utils/CurrencySettler.sol";
-import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "v4-core/src/interfaces/callback/IUnlockCallback.sol";
@@ -15,18 +13,18 @@ import {Hooks} from "v4-core/src/libraries/Hooks.sol";
 import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
 import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
 import {TransientStateLibrary} from "v4-core/src/libraries/TransientStateLibrary.sol";
-import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 import {Currency} from "v4-core/src/types/Currency.sol";
-import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
+import {BalanceDelta, toBalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/src/types/BeforeSwapDelta.sol";
 import {SwapParams, ModifyLiquidityParams} from "v4-core/src/types/PoolOperation.sol";
-import {LiquidityAmounts} from "v4-periphery/src/libraries/LiquidityAmounts.sol";
 
 import {IAfterbellOracle} from "./interfaces/IAfterbellOracle.sol";
 import {AfterbellConfig} from "./AfterbellConfig.sol";
+import {AfterbellShares} from "./AfterbellShares.sol";
+import {AfterbellMath} from "./AfterbellMath.sol";
 import {Session, SessionLib} from "./libraries/SessionLib.sol";
 import {OraclePriceLib} from "./libraries/OraclePriceLib.sol";
 
@@ -34,7 +32,7 @@ import {OraclePriceLib} from "./libraries/OraclePriceLib.sol";
 /// @notice Session-aware, curator-managed liquidity for a tokenized-equity pool.
 ///
 /// One hook instance manages exactly one pool and is also that pool's vault: LPs deposit both tokens and receive
-/// ERC20 shares; the hook owns every position in the pool. Outside callers cannot add or remove liquidity.
+/// ERC20 shares ({AfterbellShares}, deployed by the hook); the hook owns every position in the pool. Outside callers cannot add or remove liquidity.
 ///
 /// On every swap (and on a permissionless `poke`) the hook reads the oracle and decides the market session. When the
 /// session changes or the oracle has drifted away from the current range, it:
@@ -44,7 +42,7 @@ import {OraclePriceLib} from "./libraries/OraclePriceLib.sol";
 ///   4. puts whatever token is left over into a one-sided "limit" range just beyond the price.
 /// Because this runs inside `beforeSwap`, a trader who arrives after a price gap (overnight move, weekend, halt)
 /// trades against liquidity that is already at the new price, instead of picking off the old quotes.
-contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
+contract AfterbellHook is BaseHook, AfterbellConfig, IUnlockCallback {
     using LPFeeLibrary for uint24;
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
@@ -102,6 +100,7 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     );
     event Deposit(address indexed sender, address indexed to, uint256 shares, uint256 amount0, uint256 amount1);
     event Withdraw(address indexed owner, address indexed to, uint256 shares, uint256 amount0, uint256 amount1);
+    event CuratorFeesClaimed(address indexed to, uint256 amount0, uint256 amount1);
 
     // ---------------------------------------------------------------------
     // Constants & immutables
@@ -115,6 +114,10 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     address internal constant DEAD = 0x000000000000000000000000000000000000dEaD;
 
     IAfterbellOracle public immutable oracle;
+    /// @notice The vault's share token. Only this hook mints and burns it.
+    AfterbellShares public immutable shares;
+    /// @notice Stateless price and liquidity math, kept out of the hook for code size.
+    AfterbellMath public immutable math;
     /// @notice The tokenized stock. The other pool token is the quote token.
     address public immutable stockToken;
 
@@ -143,12 +146,18 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     uint64 public lastObservedAt;
     uint64 internal _lastRebalanceBlock;
 
+    /// @notice Performance fees owed to the curator. Held by the hook but not part of the vault: share math and
+    /// rebalances never use them.
+    uint128 public curatorFees0;
+    uint128 public curatorFees1;
+
     constructor(IPoolManager _poolManager, IAfterbellOracle _oracle, address _stockToken, address _venue)
         BaseHook(_poolManager)
         AfterbellConfig(_venue)
-        ERC20("Afterbell LP", "ABLP")
     {
         oracle = _oracle;
+        shares = new AfterbellShares();
+        math = new AfterbellMath();
         stockToken = _stockToken;
     }
 
@@ -218,13 +227,16 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         revert ExternalLiquidityNotAllowed();
     }
 
-    /// @dev Every swap: read the market, refuse to trade when halted or disabled, move liquidity if the market moved,
-    /// then price this swap for the session.
-    function _beforeSwap(address, PoolKey calldata key, SwapParams calldata, bytes calldata)
+    /// @dev Every swap: take the signed report the trader brought (if any), read the market, refuse to trade when
+    /// halted or disabled, move liquidity if the market moved, then price this swap for the session.
+    function _beforeSwap(address, PoolKey calldata key, SwapParams calldata, bytes calldata hookData)
         internal
         override
         returns (bytes4, BeforeSwapDelta, uint24)
     {
+        // With a pull-based oracle (Chainlink Data Streams) the trader can attach the latest signed report, so the
+        // range is re-centred on a price that is fresh at this very block, before the trade executes.
+        if (hookData.length != 0) oracle.update(hookData);
         Snapshot memory s = _observe();
         if (s.session == Session.HALTED) revert TradingHalted();
         if (!_tradingEnabled(s)) revert SessionDisabled(s.session);
@@ -242,20 +254,20 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     /// @notice First deposit. Sets the share price; MIN_SHARES are burned.
     /// @dev Send the two tokens roughly in the ratio the main range needs at the oracle price; any surplus waits in
     /// the one-sided limit range until trades rebalance it.
-    function depositInitial(uint256 amount0, uint256 amount1, address to) external returns (uint256 shares) {
+    function depositInitial(uint256 amount0, uint256 amount1, address to) external returns (uint256 minted) {
         _checkLP();
         if (!isBound) revert PoolNotBound();
-        if (totalSupply() != 0) revert AlreadyInitialized();
+        if (shares.totalSupply() != 0) revert AlreadyInitialized();
 
-        uint256 total = Math.sqrt(amount0 * amount1);
+        uint256 total = math.sqrt(amount0 * amount1);
         if (total <= MIN_SHARES) revert ZeroShares();
-        shares = total - MIN_SHARES;
+        minted = total - MIN_SHARES;
 
         IERC20(Currency.unwrap(poolKey.currency0)).safeTransferFrom(msg.sender, address(this), amount0);
         IERC20(Currency.unwrap(poolKey.currency1)).safeTransferFrom(msg.sender, address(this), amount1);
-        _mint(DEAD, MIN_SHARES);
-        _mint(to, shares);
-        emit Deposit(msg.sender, to, shares, amount0, amount1);
+        shares.mint(DEAD, MIN_SHARES);
+        shares.mint(to, minted);
+        emit Deposit(msg.sender, to, minted, amount0, amount1);
 
         poolManager.unlock(abi.encode(Action.POKE, bytes("")));
     }
@@ -263,32 +275,32 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     /// @notice Buys `shares` by paying the same fraction of everything the vault holds, in kind.
     /// @dev No price is used to value the deposit (the Gamma 2024 lesson). Every amount is rounded up against the
     /// depositor (the Bunni 2025 lesson).
-    function deposit(uint256 shares, uint256 max0, uint256 max1, address to)
+    function deposit(uint256 amount, uint256 max0, uint256 max1, address to)
         external
         returns (uint256 amount0, uint256 amount1)
     {
         _checkLP();
-        if (shares == 0) revert ZeroShares();
-        if (totalSupply() == 0) revert NotInitialized();
+        if (amount == 0) revert ZeroShares();
+        if (shares.totalSupply() == 0) revert NotInitialized();
 
-        bytes memory result = poolManager.unlock(abi.encode(Action.DEPOSIT, abi.encode(msg.sender, shares, max0, max1)));
+        bytes memory result = poolManager.unlock(abi.encode(Action.DEPOSIT, abi.encode(msg.sender, amount, max0, max1)));
         (amount0, amount1) = abi.decode(result, (uint256, uint256));
 
-        _mint(to, shares);
-        emit Deposit(msg.sender, to, shares, amount0, amount1);
+        shares.mint(to, amount);
+        emit Deposit(msg.sender, to, amount, amount0, amount1);
     }
 
     /// @notice Burns `shares` for the same fraction of everything the vault holds, in kind. Open in every session,
     /// halts included: LPs can always leave.
-    function withdraw(uint256 shares, uint256 min0, uint256 min1, address to)
+    function withdraw(uint256 amount, uint256 min0, uint256 min1, address to)
         external
         returns (uint256 amount0, uint256 amount1)
     {
-        if (shares == 0) revert ZeroShares();
+        if (amount == 0) revert ZeroShares();
         bytes memory result =
-            poolManager.unlock(abi.encode(Action.WITHDRAW, abi.encode(msg.sender, shares, min0, min1, to)));
+            poolManager.unlock(abi.encode(Action.WITHDRAW, abi.encode(msg.sender, amount, min0, min1, to)));
         (amount0, amount1) = abi.decode(result, (uint256, uint256));
-        emit Withdraw(msg.sender, to, shares, amount0, amount1);
+        emit Withdraw(msg.sender, to, amount, amount0, amount1);
     }
 
     /// @notice Permissionless: lets a keeper apply session changes without waiting for a swap (for example, pull
@@ -296,6 +308,16 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     function poke() external {
         if (!isBound) revert PoolNotBound();
         poolManager.unlock(abi.encode(Action.POKE, bytes("")));
+    }
+
+    /// @notice Pays the accrued performance fees to the curator. Anyone can trigger it.
+    function claimCuratorFees() external returns (uint256 amount0, uint256 amount1) {
+        (amount0, amount1) = (curatorFees0, curatorFees1);
+        (curatorFees0, curatorFees1) = (0, 0);
+        address to = curator;
+        IERC20(Currency.unwrap(poolKey.currency0)).safeTransfer(to, amount0);
+        IERC20(Currency.unwrap(poolKey.currency1)).safeTransfer(to, amount1);
+        emit CuratorFeesClaimed(to, amount0, amount1);
     }
 
     function unlockCallback(bytes calldata data) external onlyPoolManager returns (bytes memory) {
@@ -312,14 +334,14 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     }
 
     function _depositUnlocked(PoolKey memory key, bytes memory params) internal returns (bytes memory) {
-        (address payer, uint256 shares, uint256 max0, uint256 max1) =
+        (address payer, uint256 amount, uint256 max0, uint256 max1) =
             abi.decode(params, (address, uint256, uint256, uint256));
 
         Snapshot memory s = _observe();
         if (s.session == Session.HALTED) revert TradingHalted();
         _checkDeviation(key, s);
 
-        (uint256 amount0, uint256 amount1) = _inKind(key, shares, totalSupply(), true);
+        (uint256 amount0, uint256 amount1) = _inKind(key, amount, shares.totalSupply(), true);
         if (amount0 > max0 || amount1 > max1) revert Slippage();
 
         IERC20(Currency.unwrap(key.currency0)).safeTransferFrom(payer, address(this), amount0);
@@ -329,15 +351,15 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     }
 
     function _withdrawUnlocked(PoolKey memory key, bytes memory params) internal returns (bytes memory) {
-        (address owner, uint256 shares, uint256 min0, uint256 min1, address to) =
+        (address owner, uint256 amount, uint256 min0, uint256 min1, address to) =
             abi.decode(params, (address, uint256, uint256, uint256, address));
 
         // Withdrawals read neither the oracle nor the session: LPs can always leave, even if the oracle is down or
         // broken. There is no price check either: a pro-rata in-kind exit at a pushed pool price does not pay the
         // pusher, so there is nothing to defend that would justify blocking exits.
 
-        (uint256 out0, uint256 out1) = _inKind(key, shares, totalSupply(), false);
-        _burn(owner, shares);
+        (uint256 out0, uint256 out1) = _inKind(key, amount, shares.totalSupply(), false);
+        shares.burn(owner, amount);
         if (out0 < min0 || out1 < min1) revert Slippage();
 
         _settleAll(key);
@@ -348,33 +370,33 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
 
     /// @dev The in-kind amounts for `shares` out of `supply`: the liquidity added or removed in each range, plus the
     /// same fraction of the idle tokens (fees just collected included). Deposits round up, withdrawals round down.
-    function _inKind(PoolKey memory key, uint256 shares, uint256 supply, bool isDeposit)
+    function _inKind(PoolKey memory key, uint256 amount, uint256 supply, bool isDeposit)
         internal
         returns (uint256 amount0, uint256 amount1)
     {
         (uint256 idle0, uint256 idle1) = _balances(key);
         uint256 fees0;
         uint256 fees1;
-        (amount0, amount1, fees0, fees1) = _scaleRanges(key, shares, supply, isDeposit);
+        (amount0, amount1, fees0, fees1) = _scaleRanges(key, amount, supply, isDeposit);
         if (isDeposit) {
-            amount0 += FullMath.mulDivRoundingUp(idle0 + fees0, shares, supply);
-            amount1 += FullMath.mulDivRoundingUp(idle1 + fees1, shares, supply);
+            amount0 += FullMath.mulDivRoundingUp(idle0 + fees0, amount, supply);
+            amount1 += FullMath.mulDivRoundingUp(idle1 + fees1, amount, supply);
         } else {
-            amount0 += FullMath.mulDiv(idle0 + fees0, shares, supply);
-            amount1 += FullMath.mulDiv(idle1 + fees1, shares, supply);
+            amount0 += FullMath.mulDiv(idle0 + fees0, amount, supply);
+            amount1 += FullMath.mulDiv(idle1 + fees1, amount, supply);
         }
     }
 
     /// @dev Adds (deposit) or removes (withdraw) `shares / supply` of each range's liquidity. Touching a range also
     /// collects all its fees, which are returned separately so they can be shared out as idle tokens.
     /// Deposits round the liquidity up, withdrawals round it down: the vault never loses to rounding.
-    function _scaleRanges(PoolKey memory key, uint256 shares, uint256 supply, bool isDeposit)
+    function _scaleRanges(PoolKey memory key, uint256 amount, uint256 supply, bool isDeposit)
         internal
         returns (uint256 principal0, uint256 principal1, uint256 fees0, uint256 fees1)
     {
-        (BalanceDelta principal, BalanceDelta fees) = _scaleRange(key, baseRange, BASE_SALT, shares, supply, isDeposit);
+        (BalanceDelta principal, BalanceDelta fees) = _scaleRange(key, baseRange, BASE_SALT, amount, supply, isDeposit);
         (BalanceDelta principalLimit, BalanceDelta feesLimit) =
-            _scaleRange(key, limitRange, LIMIT_SALT, shares, supply, isDeposit);
+            _scaleRange(key, limitRange, LIMIT_SALT, amount, supply, isDeposit);
         principal = principal + principalLimit;
         fees = fees + feesLimit;
 
@@ -389,7 +411,7 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         PoolKey memory key,
         Range memory r,
         bytes32 salt,
-        uint256 shares,
+        uint256 amount,
         uint256 supply,
         bool isDeposit
     ) internal returns (BalanceDelta, BalanceDelta) {
@@ -397,20 +419,13 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         if (liquidity == 0) return (BalanceDelta.wrap(0), BalanceDelta.wrap(0));
 
         uint256 delta = isDeposit
-            ? FullMath.mulDivRoundingUp(liquidity, shares, supply)
-            : FullMath.mulDiv(liquidity, shares, supply);
+            ? FullMath.mulDivRoundingUp(liquidity, amount, supply)
+            : FullMath.mulDiv(liquidity, amount, supply);
         return _modify(key, r, isDeposit ? int256(delta) : -int256(delta), salt);
     }
 
     function _abs(int128 x) internal pure returns (uint256) {
         return uint256(uint128(x < 0 ? -x : x));
-    }
-
-    /// @dev Shares may only be held by allowlisted LPs: minting and transfers to anyone else revert. Burning is always
-    /// allowed, so an LP the venue removes from the allowlist can still withdraw.
-    function _update(address from, address to, uint256 value) internal override {
-        if (to != address(0) && to != DEAD && !isAllowedLP[to]) revert NotAllowedLP(to);
-        super._update(from, to, value);
     }
 
     // ---------------------------------------------------------------------
@@ -478,8 +493,7 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         if (price != 0) {
             s.price = price;
             s.spreadBps = SessionLib.spreadBps(report, price);
-            s.sqrtPriceX96 = OraclePriceLib.toSqrtPriceX96(price, stockIsCurrency0, _decimals0, _decimals1);
-            s.tick = TickMath.getTickAtSqrtPrice(s.sqrtPriceX96);
+            (s.sqrtPriceX96, s.tick) = math.oraclePrice(price, stockIsCurrency0, _decimals0, _decimals1);
         }
     }
 
@@ -553,7 +567,7 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
     /// a rebalance that placed nothing (dust balances), which is limited to once per block so it cannot loop.
     function _needsRebalance(Snapshot memory s) internal view returns (bool) {
         bool deployed = _isDeployed();
-        bool active = _tradingEnabled(s) && totalSupply() > 0;
+        bool active = _tradingEnabled(s) && shares.totalSupply() > 0;
 
         if (!active) return deployed;
         if (!deployed) return _lastRebalanceBlock != block.number;
@@ -598,38 +612,24 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         (uint256 avail0, uint256 avail1) = _available(key);
         // An empty range is only possible at the extreme ends of the tick space.
         if (base.lower >= base.upper) base.upper = base.lower + spacing;
-        uint128 baseLiquidity = LiquidityAmounts.getLiquidityForAmounts(
-            s.sqrtPriceX96,
-            TickMath.getSqrtPriceAtTick(base.lower),
-            TickMath.getSqrtPriceAtTick(base.upper),
-            _shave(avail0),
-            _shave(avail1)
-        );
+        uint128 baseLiquidity =
+            math.liquidityFor(s.sqrtPriceX96, base.lower, base.upper, _shave(avail0), _shave(avail1));
         if (baseLiquidity > 0) {
             _modify(key, base, int256(uint256(baseLiquidity)), BASE_SALT);
             baseRange = base;
         }
 
-        // 4. Leftover goes into a one-sided range next to the price: surplus stock is offered just above the price,
-        // surplus quote bids just below. Trades that fill it bring the vault back towards balance.
+        // 4. Leftover goes into a one-sided range next to the price: surplus token0 is offered just above the price,
+        // surplus token1 bids just below. Trades that fill it bring the vault back towards balance. Above the price
+        // a range only takes token0, below it only token1, so `liquidityFor` uses just the surplus side.
         (avail0, avail1) = _available(key);
         Range memory limit;
         uint128 limitLiquidity;
-        if (_valueIn1(avail0, s.sqrtPriceX96) > avail1) {
-            (limit.lower, limit.upper) =
-                OraclePriceLib.clampRange(center + spacing, center + spacing + halfWidth, spacing);
-            if (limit.lower < limit.upper) {
-                limitLiquidity = LiquidityAmounts.getLiquidityForAmount0(
-                    TickMath.getSqrtPriceAtTick(limit.lower), TickMath.getSqrtPriceAtTick(limit.upper), _shave(avail0)
-                );
-            }
-        } else {
-            (limit.lower, limit.upper) = OraclePriceLib.clampRange(center - halfWidth, center, spacing);
-            if (limit.lower < limit.upper) {
-                limitLiquidity = LiquidityAmounts.getLiquidityForAmount1(
-                    TickMath.getSqrtPriceAtTick(limit.lower), TickMath.getSqrtPriceAtTick(limit.upper), _shave(avail1)
-                );
-            }
+        (limit.lower, limit.upper) = _valueIn1(avail0, s.sqrtPriceX96) > avail1
+            ? OraclePriceLib.clampRange(center + spacing, center + spacing + halfWidth, spacing)
+            : OraclePriceLib.clampRange(center - halfWidth, center, spacing);
+        if (limit.lower < limit.upper) {
+            limitLiquidity = math.liquidityFor(s.sqrtPriceX96, limit.lower, limit.upper, _shave(avail0), _shave(avail1));
         }
         if (limitLiquidity > 0) {
             _modify(key, limit, int256(uint256(limitLiquidity)), LIMIT_SALT);
@@ -674,7 +674,16 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
             ModifyLiquidityParams({tickLower: r.lower, tickUpper: r.upper, liquidityDelta: liquidityDelta, salt: salt}),
             ""
         );
-        return (callerDelta - feesAccrued, feesAccrued);
+        principal = callerDelta - feesAccrued;
+
+        // Touching a position collects all of its fees. The curator's cut is set aside here, the only place fees
+        // enter the hook, and the rest is returned as the vault's.
+        uint256 pf = effectivePerformanceFee();
+        uint128 cut0 = uint128(uint256(uint128(feesAccrued.amount0())) * pf / 1e6);
+        uint128 cut1 = uint128(uint256(uint128(feesAccrued.amount1())) * pf / 1e6);
+        curatorFees0 += cut0;
+        curatorFees1 += cut1;
+        fees = feesAccrued - toBalanceDelta(int128(cut0), int128(cut1));
     }
 
     /// @dev Clears the hook's open balances with the PoolManager: pays what it owes, takes what it is owed.
@@ -689,15 +698,26 @@ contract AfterbellHook is BaseHook, AfterbellConfig, ERC20, IUnlockCallback {
         else if (delta > 0) currency.take(poolManager, address(this), uint256(delta), false);
     }
 
-    /// @dev Tokens the hook can spend right now: its balance plus what the PoolManager owes it.
+    /// @dev Vault tokens the hook can spend right now: its balance plus what the PoolManager owes it, minus the
+    /// curator's fees. Signed arithmetic: fees just collected are owed by the PoolManager, not yet in the balance.
     function _available(PoolKey memory key) internal view returns (uint256 a0, uint256 a1) {
-        (uint256 b0, uint256 b1) = _balances(key);
-        a0 = uint256(int256(b0) + poolManager.currencyDelta(address(this), key.currency0));
-        a1 = uint256(int256(b1) + poolManager.currencyDelta(address(this), key.currency1));
+        a0 = uint256(
+            int256(key.currency0.balanceOf(address(this))) + poolManager.currencyDelta(address(this), key.currency0)
+                - int256(uint256(curatorFees0))
+        );
+        a1 = uint256(
+            int256(key.currency1.balanceOf(address(this))) + poolManager.currencyDelta(address(this), key.currency1)
+                - int256(uint256(curatorFees1))
+        );
     }
 
+    /// @dev Idle vault tokens: the hook's balance minus the curator's fees. Only called with all balances settled.
     function _balances(PoolKey memory key) internal view returns (uint256, uint256) {
-        return (key.currency0.balanceOf(address(this)), key.currency1.balanceOf(address(this)));
+        return
+            (
+                key.currency0.balanceOf(address(this)) - curatorFees0,
+                key.currency1.balanceOf(address(this)) - curatorFees1
+            );
     }
 
     function _liquidityOf(PoolId id, Range memory r, bytes32 salt) internal view returns (uint128 liquidity) {

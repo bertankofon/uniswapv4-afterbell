@@ -35,7 +35,7 @@ contract VaultTest is AfterbellFixture {
     }
 
     function test_cannotWithdrawSomeoneElsesShares() public {
-        uint256 shares = hook.balanceOf(alice);
+        uint256 shares = lpToken.balanceOf(alice);
         vm.prank(bob);
         vm.expectRevert(abi.encodeWithSelector(IERC20Errors.ERC20InsufficientBalance.selector, bob, 0, shares));
         hook.withdraw(shares, 0, 0, bob);
@@ -46,11 +46,11 @@ contract VaultTest is AfterbellFixture {
         address carol = makeAddr("carol");
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(AfterbellConfig.NotAllowedLP.selector, carol));
-        hook.transfer(carol, 1);
+        lpToken.transfer(carol, 1);
 
         vm.prank(alice);
-        hook.transfer(bob, 1); // bob is allowlisted
-        assertEq(hook.balanceOf(bob), 1);
+        lpToken.transfer(bob, 1); // bob is allowlisted
+        assertEq(lpToken.balanceOf(bob), 1);
     }
 
     function test_cannotDepositForSomeoneOutsideTheAllowlist() public {
@@ -62,7 +62,7 @@ contract VaultTest is AfterbellFixture {
 
     function test_delistedLPCanStillWithdraw() public {
         hook.setAllowedLP(alice, false);
-        uint256 shares = hook.balanceOf(alice);
+        uint256 shares = lpToken.balanceOf(alice);
         vm.prank(alice);
         (uint256 out0, uint256 out1) = hook.withdraw(shares, 0, 0, alice);
         assertGt(out0, 0);
@@ -75,7 +75,7 @@ contract VaultTest is AfterbellFixture {
 
     function test_depositPaysTheSameFractionOfEverything() public {
         (uint256 t0, uint256 t1) = lens.totalAmounts(hook);
-        uint256 supply = hook.totalSupply();
+        uint256 supply = lpToken.totalSupply();
         uint256 shares = supply / 4;
 
         vm.prank(bob);
@@ -87,13 +87,13 @@ contract VaultTest is AfterbellFixture {
         // One unit of liquidity is worth a few thousand wei of an 18-decimal token: equal to 1e-12 relative.
         _assertClose(paid0, t0 * shares / supply);
         _assertClose(paid1, t1 * shares / supply);
-        assertEq(hook.balanceOf(bob), shares);
+        assertEq(lpToken.balanceOf(bob), shares);
     }
 
     function test_withdrawReturnsTheSameFractionOfEverything() public {
         (uint256 t0, uint256 t1) = lens.totalAmounts(hook);
-        uint256 supply = hook.totalSupply();
-        uint256 shares = hook.balanceOf(alice) / 3;
+        uint256 supply = lpToken.totalSupply();
+        uint256 shares = lpToken.balanceOf(alice) / 3;
 
         vm.prank(alice);
         (uint256 out0, uint256 out1) = hook.withdraw(shares, 0, 0, alice);
@@ -107,7 +107,7 @@ contract VaultTest is AfterbellFixture {
     /// Bunni v2 was drained by repeating a small rounding gain. Here a deposit followed by a withdrawal of the same
     /// shares can never return more of either token than was paid.
     function testFuzz_roundTripNeverProfits(uint256 shares) public {
-        shares = bound(shares, 1, hook.totalSupply() * 10);
+        shares = bound(shares, 1, lpToken.totalSupply() * 10);
         uint256 usdBefore = usd.balanceOf(bob);
         uint256 stockBefore = stock.balanceOf(bob);
 
@@ -122,10 +122,10 @@ contract VaultTest is AfterbellFixture {
 
     /// Many tiny withdrawals must not add up to more than one big one.
     function test_manySmallWithdrawalsDoNotBeatOneLarge() public {
-        uint256 supply = hook.totalSupply();
+        uint256 supply = lpToken.totalSupply();
         vm.prank(bob);
         hook.deposit(supply, type(uint256).max, type(uint256).max, bob);
-        uint256 shares = hook.balanceOf(bob) / 2;
+        uint256 shares = lpToken.balanceOf(bob) / 2;
 
         uint256 snap = vm.snapshotState();
         vm.prank(bob);
@@ -148,19 +148,19 @@ contract VaultTest is AfterbellFixture {
     }
 
     function test_exitEveryoneLeavesOnlyDust() public {
-        uint256 half = hook.totalSupply() / 2;
+        uint256 half = lpToken.totalSupply() / 2;
         vm.prank(bob);
         hook.deposit(half, type(uint256).max, type(uint256).max, bob);
         _noise(20);
 
-        uint256 aliceShares = hook.balanceOf(alice);
-        uint256 bobShares = hook.balanceOf(bob);
+        uint256 aliceShares = lpToken.balanceOf(alice);
+        uint256 bobShares = lpToken.balanceOf(bob);
         vm.prank(alice);
         hook.withdraw(aliceShares, 0, 0, alice);
         vm.prank(bob);
         hook.withdraw(bobShares, 0, 0, bob);
 
-        assertEq(hook.totalSupply(), hook.MIN_SHARES(), "only the burned shares remain");
+        assertEq(lpToken.totalSupply(), hook.MIN_SHARES(), "only the burned shares remain");
         // What is left backs the burned MIN_SHARES and is worth cents, not dollars.
         assertLt(_value(START_PRICE), 1e6, "under $1 left behind");
     }
@@ -170,14 +170,14 @@ contract VaultTest is AfterbellFixture {
     // ---------------------------------------------------------------------
 
     function test_depositSlippage() public {
-        uint256 supply = hook.totalSupply();
+        uint256 supply = lpToken.totalSupply();
         vm.prank(bob);
         vm.expectRevert(AfterbellHook.Slippage.selector);
         hook.deposit(supply, 1, type(uint256).max, bob);
     }
 
     function test_withdrawSlippage() public {
-        uint256 shares = hook.balanceOf(alice);
+        uint256 shares = lpToken.balanceOf(alice);
         vm.prank(alice);
         vm.expectRevert(AfterbellHook.Slippage.selector);
         hook.withdraw(shares, type(uint256).max, 0, alice);
@@ -217,7 +217,7 @@ contract VaultTest is AfterbellFixture {
 
     function test_withdrawAllowedEvenWhenPoolPriceIsFarFromOracle() public {
         _buyStock(150_000e6);
-        uint256 shares = hook.balanceOf(alice) / 2;
+        uint256 shares = lpToken.balanceOf(alice) / 2;
         vm.prank(alice);
         hook.withdraw(shares, 0, 0, alice);
     }
@@ -229,7 +229,7 @@ contract VaultTest is AfterbellFixture {
         r.expiresAt = 0;
         oracle.setReport(r);
 
-        uint256 shares = hook.balanceOf(alice);
+        uint256 shares = lpToken.balanceOf(alice);
         vm.prank(alice);
         (uint256 out0, uint256 out1) = hook.withdraw(shares, 0, 0, alice);
         assertGt(out0, 0);
@@ -248,13 +248,13 @@ contract VaultTest is AfterbellFixture {
 
     function test_newDepositorDoesNotGetPastFees() public {
         _noise(40); // fees accrue to alice only
-        uint256 supply = hook.totalSupply();
-        uint256 aliceValueBefore = _value(START_PRICE) * hook.balanceOf(alice) / supply;
+        uint256 supply = lpToken.totalSupply();
+        uint256 aliceValueBefore = _value(START_PRICE) * lpToken.balanceOf(alice) / supply;
 
         vm.prank(bob);
         hook.deposit(supply, type(uint256).max, type(uint256).max, bob); // doubles the vault
 
-        uint256 aliceValueAfter = _value(START_PRICE) * hook.balanceOf(alice) / hook.totalSupply();
+        uint256 aliceValueAfter = _value(START_PRICE) * lpToken.balanceOf(alice) / lpToken.totalSupply();
         assertGe(aliceValueAfter + 2, aliceValueBefore, "alice keeps her fees");
     }
 

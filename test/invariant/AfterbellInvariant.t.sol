@@ -40,6 +40,7 @@ contract Handler is CommonBase, StdUtils {
     bool public roundTripProfit;
     uint256 public swaps;
     uint256 public halts;
+    uint256 public claims;
 
     uint32[5] internal _statuses = [
         MarketStatus.REGULAR,
@@ -110,7 +111,7 @@ contract Handler is CommonBase, StdUtils {
     // ---------------------------------------------------------------------
 
     function deposit(uint256 lpSeed, uint256 shares) external {
-        uint256 supply = hook.totalSupply();
+        uint256 supply = hook.shares().totalSupply();
         shares = bound(shares, 1, supply);
         address lp = lps[lpSeed % 2];
         vm.prank(lp);
@@ -119,7 +120,7 @@ contract Handler is CommonBase, StdUtils {
 
     function withdraw(uint256 lpSeed, uint256 fraction) external {
         address lp = lps[lpSeed % 2];
-        uint256 balance = hook.balanceOf(lp);
+        uint256 balance = hook.shares().balanceOf(lp);
         if (balance == 0) return;
         uint256 shares = balance * bound(fraction, 1, 100) / 100;
         if (shares == 0) return;
@@ -130,7 +131,7 @@ contract Handler is CommonBase, StdUtils {
     /// Deposit and immediately withdraw the same shares: must never return more of either token.
     function roundTrip(uint256 lpSeed, uint256 shares) external {
         address lp = lps[lpSeed % 2];
-        shares = bound(shares, 1, hook.totalSupply() * 2);
+        shares = bound(shares, 1, hook.shares().totalSupply() * 2);
         uint256 s0 = stock.balanceOf(lp);
         uint256 u0 = usd.balanceOf(lp);
         vm.startPrank(lp);
@@ -175,6 +176,12 @@ contract Handler is CommonBase, StdUtils {
         try hook.poke() {} catch {}
     }
 
+    /// The curator's fees can be claimed at any point; this must never fail or touch the LPs' share.
+    function claimCuratorFees() external {
+        hook.claimCuratorFees();
+        claims++;
+    }
+
     function _push() internal {
         vm.prank(oracleOwner);
         oracle.push(status, price, 10);
@@ -189,7 +196,11 @@ contract AfterbellInvariantTest is AfterbellFixture {
     function setUp() public override {
         super.setUp();
         _seed();
-        uint256 half = hook.totalSupply() / 2;
+        // Run everything with a 10% curator performance fee accruing.
+        hook.setPerformanceFeeCap(200_000);
+        vm.prank(curator);
+        hook.setPerformanceFee(100_000);
+        uint256 half = hook.shares().totalSupply() / 2;
         vm.prank(bob);
         hook.deposit(half, type(uint256).max, type(uint256).max, bob);
 
@@ -204,10 +215,10 @@ contract AfterbellInvariantTest is AfterbellFixture {
     function invariant_everyoneCanExitWithTheirShare() public {
         address[2] memory lps = [alice, bob];
         for (uint256 i; i < 2; i++) {
-            uint256 shares = hook.balanceOf(lps[i]);
+            uint256 shares = hook.shares().balanceOf(lps[i]);
             if (shares == 0) continue;
             (uint256 t0, uint256 t1) = lens.totalAmounts(hook);
-            uint256 supply = hook.totalSupply();
+            uint256 supply = hook.shares().totalSupply();
 
             uint256 snap = vm.snapshotState();
             vm.prank(lps[i]);
@@ -279,11 +290,19 @@ contract AfterbellInvariantTest is AfterbellFixture {
         assertFalse(handler.roundTripProfit());
     }
 
+    /// The curator's fees are always fully backed by tokens the hook holds, so a claim can always be paid.
+    /// forge-config: default.invariant.runs = 48
+    /// forge-config: default.invariant.depth = 120
+    function invariant_curatorFeesAreBacked() public view {
+        assertGe(key.currency0.balanceOf(address(hook)), hook.curatorFees0());
+        assertGe(key.currency1.balanceOf(address(hook)), hook.curatorFees1());
+    }
+
     /// The burned minimum shares never move.
     /// forge-config: default.invariant.runs = 48
     /// forge-config: default.invariant.depth = 120
     function invariant_minSharesStayBurned() public view {
-        assertEq(hook.balanceOf(address(0xdEaD)), hook.MIN_SHARES());
+        assertEq(hook.shares().balanceOf(address(0xdEaD)), hook.MIN_SHARES());
     }
 
     function _liq(int24 lo, int24 hi, bytes32 salt) internal view returns (uint128 l) {

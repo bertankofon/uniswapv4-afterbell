@@ -50,6 +50,8 @@ abstract contract AfterbellConfig {
     event ParamsSet(Session indexed session, SessionParams params);
     event TimingSet(uint32 reopenWindow, uint32 maxStaleness, int24 maxDeviationTicks, uint32 reopenAfterSilence);
     event LPAllowed(address indexed account, bool allowed);
+    event PerformanceFeeCapSet(uint24 cap);
+    event PerformanceFeeSet(uint24 fee);
     event Halted(address indexed by);
     event Resumed(address indexed by);
 
@@ -71,6 +73,13 @@ abstract contract AfterbellConfig {
     /// @notice If the hook has not observed the market for this long, the next observation in an open session starts
     /// a reopen window (seconds).
     uint32 public reopenAfterSilence = 1 hours;
+
+    /// @notice Hard cap on the curator's performance fee: 20% of the swap fees the vault earns.
+    uint24 public constant MAX_PERFORMANCE_FEE = 200_000;
+    /// @notice Cap the venue allows for the performance fee (pips of swap fees, 1_000_000 = 100%).
+    uint24 public performanceFeeCap;
+    /// @notice Share of swap fees the curator takes, set by the curator up to the venue's cap.
+    uint24 public performanceFee;
 
     mapping(address => bool) public isAllowedLP;
 
@@ -124,6 +133,13 @@ abstract contract AfterbellConfig {
         emit TimingSet(reopenWindow_, maxStaleness_, maxDeviationTicks_, reopenAfterSilence_);
     }
 
+    /// @notice Lowering the cap takes effect immediately, also on a fee the curator already set.
+    function setPerformanceFeeCap(uint24 cap) external onlyVenue {
+        if (cap > MAX_PERFORMANCE_FEE) revert InvalidBounds();
+        performanceFeeCap = cap;
+        emit PerformanceFeeCapSet(cap);
+    }
+
     function setAllowedLP(address account, bool allowed) external onlyVenue {
         isAllowedLP[account] = allowed;
         emit LPAllowed(account, allowed);
@@ -146,6 +162,15 @@ abstract contract AfterbellConfig {
         if (p.driftTicks <= 0 || p.driftTicks > p.halfWidth) revert OutsideBounds();
         _params[uint8(session)] = p;
         emit ParamsSet(session, p);
+    }
+
+    /// @notice The curator's cut of the swap fees earned from now on. Fees are only ever taken from swap fees the
+    /// vault collects, never from principal.
+    function setPerformanceFee(uint24 fee) external {
+        if (msg.sender != curator) revert NotCurator();
+        if (fee > performanceFeeCap) revert OutsideBounds();
+        performanceFee = fee;
+        emit PerformanceFeeSet(fee);
     }
 
     // ---------------------------------------------------------------------
@@ -176,12 +201,14 @@ abstract contract AfterbellConfig {
     // Views
     // ---------------------------------------------------------------------
 
-    function sessionParams(Session session) external view returns (SessionParams memory) {
-        return _params[uint8(session)];
-    }
-
     function sessionBounds(Session session) external view returns (SessionBounds memory) {
         return _bounds[uint8(session)];
+    }
+
+    /// @notice The performance fee in force: the curator's choice, capped by the venue's current cap.
+    function effectivePerformanceFee() public view returns (uint24) {
+        uint24 cap = performanceFeeCap;
+        return performanceFee < cap ? performanceFee : cap;
     }
 
     /// @notice The curator's parameters for `session`, clamped to the venue's current bounds.

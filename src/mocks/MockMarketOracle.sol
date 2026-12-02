@@ -29,6 +29,11 @@ contract MockMarketOracle is IAfterbellOracle {
         return _report;
     }
 
+    /// @notice Push-based: offered reports are ignored.
+    function update(bytes calldata) external pure returns (bool) {
+        return false;
+    }
+
     /// @notice Publish an arbitrary report, for edge-case tests.
     function setReport(MarketReport calldata r) external onlyOwner {
         _report = r;

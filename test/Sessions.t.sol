@@ -74,7 +74,7 @@ contract SessionsTest is AfterbellFixture {
         vm.prank(relay);
         hook.halt();
 
-        uint256 shares = hook.balanceOf(alice) / 10;
+        uint256 shares = lpToken.balanceOf(alice) / 10;
         vm.prank(alice);
         (uint256 out0, uint256 out1) = hook.withdraw(shares, 0, 0, alice);
         assertGt(out0 + out1, 0);

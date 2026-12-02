@@ -23,6 +23,7 @@ import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
 import {AfterbellHook} from "../../src/AfterbellHook.sol";
 import {AfterbellConfig} from "../../src/AfterbellConfig.sol";
 import {AfterbellLens} from "../../src/AfterbellLens.sol";
+import {AfterbellShares} from "../../src/AfterbellShares.sol";
 import {MockMarketOracle} from "../../src/mocks/MockMarketOracle.sol";
 import {MarketStatus} from "../../src/interfaces/IAfterbellOracle.sol";
 import {Session} from "../../src/libraries/SessionLib.sol";
@@ -58,6 +59,7 @@ abstract contract AfterbellFixture is Test, Deployers {
     MockERC20 usd;
     MockMarketOracle oracle;
     AfterbellHook hook;
+    AfterbellShares lpToken;
     AfterbellLens lens;
     PoolId poolId;
 
@@ -86,6 +88,7 @@ abstract contract AfterbellFixture is Test, Deployers {
 
         deployCodeTo("AfterbellHook.sol", abi.encode(manager, oracle, address(stock), venue), address(FLAGS));
         hook = AfterbellHook(address(FLAGS));
+        lpToken = hook.shares();
         lens = new AfterbellLens();
 
         _configure();

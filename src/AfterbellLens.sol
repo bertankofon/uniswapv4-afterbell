@@ -24,25 +24,31 @@ contract AfterbellLens {
     bytes32 internal constant BASE_SALT = bytes32(0);
     bytes32 internal constant LIMIT_SALT = bytes32(uint256(1));
 
-    /// @notice Everything the vault holds, in kind, at the current pool price: idle tokens, both ranges, and fees
-    /// earned but not yet collected.
+    /// @notice Everything the vault holds, in kind, at the current pool price: idle tokens, both ranges, and the LPs'
+    /// part of fees earned but not yet collected. The curator's performance fees are not part of the vault.
     function totalAmounts(AfterbellHook hook) public view returns (uint256 total0, uint256 total1) {
         IPoolManager manager = hook.poolManager();
         PoolKey memory key = _key(hook);
         PoolId id = key.toId();
-
-        total0 = key.currency0.balanceOf(address(hook));
-        total1 = key.currency1.balanceOf(address(hook));
         (uint160 sqrtPriceX96,,,) = manager.getSlot0(id);
 
+        total0 = key.currency0.balanceOf(address(hook)) - hook.curatorFees0();
+        total1 = key.currency1.balanceOf(address(hook)) - hook.curatorFees1();
+
+        uint256 fees0;
+        uint256 fees1;
         (int24 lower, int24 upper) = hook.baseRange();
-        (uint256 a0, uint256 a1) = rangeAmounts(manager, id, address(hook), sqrtPriceX96, lower, upper, BASE_SALT);
-        total0 += a0;
-        total1 += a1;
+        (uint256[4] memory r) = _range(manager, id, address(hook), sqrtPriceX96, lower, upper, BASE_SALT);
+        (total0, total1, fees0, fees1) = (total0 + r[0], total1 + r[1], r[2], r[3]);
         (lower, upper) = hook.limitRange();
-        (a0, a1) = rangeAmounts(manager, id, address(hook), sqrtPriceX96, lower, upper, LIMIT_SALT);
-        total0 += a0;
-        total1 += a1;
+        r = _range(manager, id, address(hook), sqrtPriceX96, lower, upper, LIMIT_SALT);
+        (total0, total1, fees0, fees1) = (total0 + r[0], total1 + r[1], fees0 + r[2], fees1 + r[3]);
+
+        // The hook takes the curator's cut separately on each range when it collects; computing it on the sum can
+        // differ from that by a wei per range.
+        uint256 pf = hook.effectivePerformanceFee();
+        total0 += fees0 - fees0 * pf / 1e6;
+        total1 += fees1 - fees1 * pf / 1e6;
     }
 
     /// @notice Value of the vault in quote-token units at a given 18-decimal stock price.
@@ -67,7 +73,7 @@ contract AfterbellLens {
         );
     }
 
-    /// @notice Tokens in one of the hook's ranges at `sqrtPriceX96`, plus its uncollected fees.
+    /// @notice Tokens in one of the hook's ranges at `sqrtPriceX96`, plus all of its uncollected fees.
     function rangeAmounts(
         IPoolManager manager,
         PoolId id,
@@ -77,15 +83,26 @@ contract AfterbellLens {
         int24 upper,
         bytes32 salt
     ) public view returns (uint256 amount0, uint256 amount1) {
-        if (lower == upper) return (0, 0);
-        (uint128 liquidity,,) = manager.getPositionInfo(id, owner, lower, upper, salt);
-        if (liquidity == 0) return (0, 0);
+        uint256[4] memory r = _range(manager, id, owner, sqrtPriceX96, lower, upper, salt);
+        return (r[0] + r[2], r[1] + r[3]);
+    }
 
-        (amount0, amount1) = _principal(sqrtPriceX96, lower, upper, liquidity);
-        (uint256 fees0, uint256 fees1) =
-            _fees(manager, id, Position.calculatePositionKey(owner, lower, upper, salt), lower, upper);
-        amount0 += fees0;
-        amount1 += fees1;
+    /// @dev [principal0, principal1, fees0, fees1] of one range.
+    function _range(
+        IPoolManager manager,
+        PoolId id,
+        address owner,
+        uint160 sqrtPriceX96,
+        int24 lower,
+        int24 upper,
+        bytes32 salt
+    ) internal view returns (uint256[4] memory r) {
+        if (lower == upper) return r;
+        (uint128 liquidity,,) = manager.getPositionInfo(id, owner, lower, upper, salt);
+        if (liquidity == 0) return r;
+
+        (r[0], r[1]) = _principal(sqrtPriceX96, lower, upper, liquidity);
+        (r[2], r[3]) = _fees(manager, id, Position.calculatePositionKey(owner, lower, upper, salt), lower, upper);
     }
 
     function _principal(uint160 sqrtPriceX96, int24 lower, int24 upper, uint128 liquidity)

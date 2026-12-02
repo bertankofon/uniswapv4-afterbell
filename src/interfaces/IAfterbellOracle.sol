@@ -22,6 +22,12 @@ interface IAfterbellOracle {
 
     /// @notice The most recent report for this oracle's feed.
     function latestReport() external view returns (MarketReport memory);
+
+    /// @notice Offers a signed report. Pull-based oracles (Chainlink Data Streams) verify it and keep it if it is
+    /// newer than the stored one; push-based oracles ignore it. Anyone may call: the signature is the authority.
+    /// @dev The hook forwards a swap's `hookData` here, so a trader can bring the freshest price with the trade.
+    /// @return accepted True if the report replaced the stored one.
+    function update(bytes calldata signedReport) external returns (bool accepted);
 }
 
 /// @notice `marketStatus` values from the Chainlink Data Streams v11 schema.

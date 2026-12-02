@@ -106,8 +106,8 @@ contract AfterbellHookTest is AfterbellFixture {
 
     function test_firstDepositBurnsMinimumShares() public {
         _seed();
-        assertEq(hook.balanceOf(address(0xdEaD)), hook.MIN_SHARES());
-        assertEq(hook.totalSupply(), hook.balanceOf(alice) + hook.MIN_SHARES());
+        assertEq(lpToken.balanceOf(address(0xdEaD)), hook.MIN_SHARES());
+        assertEq(lpToken.totalSupply(), lpToken.balanceOf(alice) + hook.MIN_SHARES());
     }
 
     function test_vaultHoldsWhatWasDeposited() public {
@@ -247,7 +247,7 @@ contract AfterbellHookTest is AfterbellFixture {
     /// Re-deploying after a rebalance that placed nothing is the one trigger limited to once per block.
     function test_emptyVaultDoesNotRebalanceInALoop() public {
         _seed();
-        uint256 shares = hook.balanceOf(alice);
+        uint256 shares = lpToken.balanceOf(alice);
         vm.prank(alice);
         hook.withdraw(shares, 0, 0, alice); // only the burned MIN_SHARES' dust is left
         vm.roll(vm.getBlockNumber() + 1);
