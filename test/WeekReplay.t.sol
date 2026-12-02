@@ -108,6 +108,14 @@ contract WeekReplayTest is AfterbellFixture {
         _monteCarlo(true, 30, "demo/montecarlo.csv");
     }
 
+    /// The headline run again with the curator taking a 10% performance fee: the LP's result is net of it.
+    function test_weekReplay_monteCarlo_curatorFee() public {
+        hook.setPerformanceFeeCap(200_000);
+        vm.prank(curator);
+        hook.setPerformanceFee(100_000);
+        _monteCarlo(true, 30, "demo/montecarlo-curator-fee.csv");
+    }
+
     function test_weekReplay_monteCarlo_sameFlow() public {
         _monteCarlo(false, 30, "demo/montecarlo-same-flow.csv");
     }
