@@ -18,5 +18,13 @@ jobs:
       - name: Hook fits under 24 KB (deploy profile)
         run: FOUNDRY_PROFILE=deploy forge build --sizes --skip test
 
-      - name: Test
-        run: forge test -vv
+      - name: Unit, fuzz, invariant and integration tests
+        run: forge test -vv --no-match-contract WeekReplay
+
+      - name: Same suite on the deployed bytecode (via-IR deploy profile)
+        run: FOUNDRY_PROFILE=deploy forge test --no-match-contract WeekReplay
+
+      # The simulations run thousands of swaps per week and keep a lot of state in memory (about 7 GB for the 30-week
+      # runs), so they run one at a time.
+      - name: Week replay and Monte Carlo
+        run: forge test -vv --match-contract WeekReplay --threads 1

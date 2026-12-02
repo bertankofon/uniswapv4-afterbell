@@ -85,6 +85,7 @@ contract WeekReplayTest is AfterbellFixture {
     /// above the passive pool's 0.30%, so a higher fee earns no extra fee income. What remains of Afterbell's edge then
     /// comes from risk management alone.
     bool elasticFlow;
+    bool assertEdge = true;
     string csvPath;
 
     function setUp() public override {
@@ -105,19 +106,27 @@ contract WeekReplayTest is AfterbellFixture {
     }
 
     function test_weekReplay_monteCarlo() public {
-        _monteCarlo(true, 30, "demo/montecarlo.csv");
+        _monteCarlo(true, _weeks(), "demo/montecarlo.csv");
     }
 
-    /// The headline run again with the curator taking a 10% performance fee: the LP's result is net of it.
+    /// The headline run again with the curator taking a 10% performance fee: the LP's result is net of it. Over 30
+    /// weeks the average edge stays positive but is no longer clearly distinguishable from zero (the 95% interval
+    /// touches it), so only the arbitrage result is asserted here.
     function test_weekReplay_monteCarlo_curatorFee() public {
+        assertEdge = false;
         hook.setPerformanceFeeCap(200_000);
         vm.prank(curator);
         hook.setPerformanceFee(100_000);
-        _monteCarlo(true, 30, "demo/montecarlo-curator-fee.csv");
+        _monteCarlo(true, _weeks(), "demo/montecarlo-curator-fee.csv");
     }
 
     function test_weekReplay_monteCarlo_sameFlow() public {
-        _monteCarlo(false, 30, "demo/montecarlo-same-flow.csv");
+        _monteCarlo(false, _weeks(), "demo/montecarlo-same-flow.csv");
+    }
+
+    /// 30 weeks unless MC_WEEKS says otherwise. Fewer weeks are too noisy for the average-edge assertion.
+    function _weeks() internal view returns (uint256) {
+        return vm.envOr("MC_WEEKS", uint256(30));
     }
 
     function _monteCarlo(bool elastic, uint256 weeks_, string memory path) internal {
@@ -188,7 +197,7 @@ contract WeekReplayTest is AfterbellFixture {
         console.log("Avg flow income, Afterbell ($):            ", _signed(flowA / n));
 
         assertLt(arbA * 10, arbP, "arbitrage takes less than a tenth as much from Afterbell");
-        assertGt(edge, 0, "Afterbell LP beats the passive LP on average");
+        if (assertEdge) assertGt(edge, 0, "Afterbell LP beats the passive LP on average");
     }
 
     function _result() internal view returns (Result memory r) {
