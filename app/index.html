@@ -187,6 +187,7 @@ const MAX_SQRT = 1461446703485210103287273052203988822378723970342n - 1n;
 const $ = (id) => document.getElementById(id);
 const pub = createPublicClient({ transport: http(RPC) });
 let wallet, account, d, key, poolId, stockIs0, chainId;
+let lastLogBlock = 0n;
 const history = [];
 
 const usd = (x, dp = 2) => "$" + Number(x).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
@@ -210,6 +211,11 @@ async function init() {
     $("toast").textContent = "Read-only on this chain.";
   }
   $("conn").textContent = `chain ${chainId} · hook ${d.hook.slice(0, 8)}…${d.hook.slice(-4)}`;
+  // Public RPCs limit log ranges: on a live network only read recent blocks.
+  if (chainId !== 31337) {
+    const head = await pub.getBlockNumber();
+    lastLogBlock = head > 900n ? head - 900n : 0n; // e.g. sepolia.unichain.org allows 1,000 blocks per query
+  }
 }
 
 // USD per stock from a pool sqrtPriceX96 (stock 18 decimals, USD 6).
@@ -338,13 +344,13 @@ const EVENT_TEXT = {
   CuratorFeesClaimed: () => "curator fees claimed",
 };
 
-let lastLogBlock = 0n;
 const items = [];
 async function refreshLog() {
   const head = await pub.getBlockNumber();
   if (head < lastLogBlock) return;
-  const logs = await pub.getLogs({ address: d.hook, fromBlock: lastLogBlock, toBlock: head });
-  lastLogBlock = head + 1n;
+  const to = head - lastLogBlock > 900n ? lastLogBlock + 900n : head;
+  const logs = await pub.getLogs({ address: d.hook, fromBlock: lastLogBlock, toBlock: to });
+  lastLogBlock = to + 1n;
   for (const l of logs) {
     try {
       const ev = decodeEventLog({ abi: hookAbi, data: l.data, topics: l.topics });
@@ -416,8 +422,9 @@ function wire() {
 }
 
 async function tick() {
-  try { await refresh(); await refreshLog(); }
+  try { await refresh(); }
   catch (e) { $("conn").textContent = "error: " + (e.shortMessage || e.message); }
+  try { await refreshLog(); } catch {}
 }
 
 init().then(() => { wire(); tick(); setInterval(tick, 2000); })
