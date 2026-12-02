@@ -143,7 +143,7 @@ contract WeekReplayTest is AfterbellFixture {
             elasticFlow = elastic;
             _run();
             results[w] = _result();
-            vm.revertToState(snap);
+            vm.revertToStateAndDelete(snap);
             vm.warp(t0);
             vm.roll(b0);
 
@@ -341,7 +341,7 @@ contract WeekReplayTest is AfterbellFixture {
         int256 profit = _arb(key, hook.currentFee());
         if (profit < 0) {
             // A real arbitrageur simulates first; the hook re-centred on the oracle, so there was nothing to take.
-            vm.revertToState(snap);
+            vm.revertToStateAndDelete(snap);
             afterbellRefusedArbs++;
             hook.poke();
             return 0;
