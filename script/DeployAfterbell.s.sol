@@ -52,7 +52,7 @@ contract DeployAfterbell is Script {
         address create2Deployer; // CREATE2 factory when broadcasting, the calling contract in tests
     }
 
-    function run() external returns (Deployment memory d) {
+    function run() external virtual returns (Deployment memory d) {
         Params memory p = Params({
             manager: IPoolManager(vm.envAddress("POOL_MANAGER")),
             stock: vm.envAddress("STOCK_TOKEN"),
@@ -84,8 +84,16 @@ contract DeployAfterbell is Script {
         bytes memory args = abi.encode(p.manager, d.oracle, p.stock, p.venue);
         (address expected, bytes32 salt) =
             HookMiner.find(p.create2Deployer, FLAGS, type(AfterbellHook).creationCode, args);
-        d.hook = new AfterbellHook{salt: salt}(p.manager, d.oracle, p.stock, p.venue);
-        require(address(d.hook) == expected, "hook address mismatch");
+        if (p.create2Deployer != CREATE2_FACTORY) {
+            d.hook = new AfterbellHook{salt: salt}(p.manager, d.oracle, p.stock, p.venue);
+        } else {
+            // Through the deterministic deployment proxy explicitly (calldata: salt ++ initcode), so the address is
+            // the mined one whatever the tool's CREATE2 routing does.
+            (bool ok,) = p.create2Deployer.call(abi.encodePacked(salt, type(AfterbellHook).creationCode, args));
+            require(ok, "CREATE2 deployment failed");
+            d.hook = AfterbellHook(expected);
+        }
+        require(address(d.hook).code.length > 0 && address(d.hook) == expected, "hook address mismatch");
         d.lens = new AfterbellLens();
 
         configure(d.hook, p.tickSpacing);

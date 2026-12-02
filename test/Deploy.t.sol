@@ -12,6 +12,8 @@ import {PoolIdLibrary, PoolId} from "v4-core/src/types/PoolId.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 
 import {DeployAfterbell} from "../script/DeployAfterbell.s.sol";
+import {DemoDeploy} from "../script/DemoDeploy.s.sol";
+import {AfterbellCurator} from "../src/AfterbellCurator.sol";
 import {AfterbellHook} from "../src/AfterbellHook.sol";
 import {Session} from "../src/libraries/SessionLib.sol";
 import {OraclePriceLib} from "../src/libraries/OraclePriceLib.sol";
@@ -61,5 +63,28 @@ contract DeployTest is Test, Deployers {
             address(stock) < address(usd) ? 6 : 18
         );
         assertEq(sqrtP, expected, "pool starts at the oracle price");
+    }
+
+    /// The full demo deployment: its own PoolManager on a local chain, tokens, oracle, hook, curator, seeded vault.
+    function test_demoDeploy() public {
+        DemoDeploy script = new DemoDeploy();
+        (DemoDeploy.Demo memory demo, DeployAfterbell.Deployment memory d) =
+            script.deployDemo(address(script), address(script), false);
+
+        AfterbellHook hook = d.hook;
+        assertEq(address(hook.poolManager()), demo.manager);
+        assertEq(hook.curator(), demo.curator, "strategy handed to the timelocked curator");
+        assertEq(address(AfterbellCurator(demo.curator).hook()), address(hook));
+        assertEq(AfterbellCurator(demo.curator).owner(), address(script));
+        assertEq(hook.effectivePerformanceFee(), 100_000, "10% performance fee");
+        assertGt(hook.shares().balanceOf(address(script)), 0, "vault seeded");
+        (int24 lo, int24 hi) = hook.baseRange();
+        assertLt(lo, hi, "liquidity deployed");
+    }
+
+    function test_knownPoolManagers() public {
+        DemoDeploy script = new DemoDeploy();
+        assertEq(script.poolManagerFor(1301), 0x00B036B58a818B1BC34d502D3fE730Db729e62AC);
+        assertEq(script.poolManagerFor(31337), address(0));
     }
 }
