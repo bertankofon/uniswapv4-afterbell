@@ -190,17 +190,19 @@ python3 -m http.server 8090              # then open http://localhost:8090/app/
 
 ![Afterbell dashboard](demo/dashboard.png)
 
-`app/index.html` is a single file with no build step. It shows:
+`app/index.html` is a single file with no build step, laid out like a curated-vault page. It shows:
 
-- **Market clock.** A 24-hour dial of the New York trading day with the oracle's session lit up. During a reopen an
-  outer ring runs down as the surge fee decays.
-- **Swap.** A swap card with a live quote as you type. If the trade would make the hook re-centre first, the quote
-  already includes that.
-- **Price chart.** Oracle and pool price over time, with a strip coloured by session. Hover for each step.
-- **Liquidity chart.** The main and limit ranges around the oracle.
-- **Session playbook.** Every session's fee and range width, with the live one highlighted.
-- **Vault.** Total value, the split between the two tokens, the performance fee and the curator's unclaimed fees.
+- **Headline numbers.** Oracle price, pool price and its gap to the oracle, the session's swap fee, and the vault's value.
+- **Market session.** The session the hook is in, where the oracle's report sits in the US trading day, report age,
+  halt relay and reopen window.
+- **Oracle vs pool.** Both prices over time with a strip coloured by session (hover for each step), and a liquidity
+  view of the main and limit ranges.
+- **Sessions.** Every session's fee and range width, with the live one marked.
+- **Liquidity and fees.** Vault composition, the ranges, the performance fee and cap, and the curator's unclaimed fees.
+- **Roles.** Venue, timelocked curator, guardian, halt relay and oracle.
 - **Activity.** Swaps and every hook action, in plain words.
+- **Swap.** A buy/sell card on the right with a live quote as you type; if the trade would make the hook re-centre
+  first, the quote already includes that.
 
 After each transaction a notification lists what the hook did inside it, for example the free price move and the
 re-centring that a normal pool would not show.
