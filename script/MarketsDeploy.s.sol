@@ -82,24 +82,36 @@ contract MarketsDeploy is DeployAfterbell {
         PoolSwapTest router,
         address venue
     ) internal returns (Market memory m) {
+        m.symbol = symbol;
+        m.name = name;
+        m.startPrice = price;
         MockERC20 stock = new MockERC20(name, symbol, 18);
+        m.stock = address(stock);
         MockMarketOracle oracle = new MockMarketOracle();
         oracle.push(MarketStatus.REGULAR, price, 10);
-        Deployment memory d = deploy(
+        m.oracle = address(oracle);
+        _last = deploy(
             Params({
                 manager: manager,
-                stock: address(stock),
+                stock: m.stock,
                 quote: address(usd),
-                oracle: address(oracle),
+                oracle: m.oracle,
                 tickSpacing: 60,
                 startPrice: price,
                 venue: venue,
                 create2Deployer: CREATE2_FACTORY
             })
         );
-        _last = d;
-        AfterbellHook hook = d.hook;
+        AfterbellHook hook = _last.hook;
+        m.hook = address(hook);
+        m.shares = address(hook.shares());
+        m.lens = address(_last.lens);
+        m.curator = _setUp(hook, venue);
+        _seed(hook, stock, usd, router, venue, price);
+    }
 
+    /// Testnet timing, a 10% performance fee (venue cap 20%), and the strategy handed to a timelocked curator.
+    function _setUp(AfterbellHook hook, address venue) internal returns (address) {
         // The relayer pushes a report every few minutes; a day of slack covers a stalled scheduler. Visitors come and
         // go, so allow a long silence before a quiet pool counts as reopening.
         hook.setTiming(30 minutes, 1 days, 100, 8 days);
@@ -107,26 +119,20 @@ contract MarketsDeploy is DeployAfterbell {
         hook.setPerformanceFee(100_000);
         AfterbellCurator curator = new AfterbellCurator(hook, venue, venue, 1 hours);
         hook.setCurator(address(curator));
+        return address(curator);
+    }
 
-        uint256 stockAmount = SEED_USD * 1e36 / price; // 18-decimal stock worth SEED_USD at the opening price
+    /// Seeds the vault with SEED_USD of stock and SEED_USD of USDC at the opening price.
+    function _seed(AfterbellHook hook, MockERC20 stock, MockERC20 usd, PoolSwapTest router, address venue, uint256 price)
+        internal
+    {
+        uint256 stockAmount = SEED_USD * 1e36 / price;
         stock.mint(venue, stockAmount * 10);
         stock.approve(address(hook), type(uint256).max);
         stock.approve(address(router), type(uint256).max);
         usd.approve(address(hook), type(uint256).max);
         bool stockIs0 = address(stock) < address(usd);
         hook.depositInitial(stockIs0 ? stockAmount : SEED_USD * 1e6, stockIs0 ? SEED_USD * 1e6 : stockAmount, venue);
-
-        m = Market({
-            symbol: symbol,
-            name: name,
-            stock: address(stock),
-            oracle: address(oracle),
-            hook: address(hook),
-            shares: address(hook.shares()),
-            lens: address(d.lens),
-            curator: address(curator),
-            startPrice: price
-        });
     }
 
     function poolManagerFor(uint256 chainId) public pure returns (address) {
