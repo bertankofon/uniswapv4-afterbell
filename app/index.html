@@ -55,7 +55,19 @@
   .navlinks a:hover, .navlinks a.on { color: var(--ink); background: var(--card-2); }
   .navright { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 8px; background: var(--card-2); font-size: 13px; white-space: nowrap; }
-  .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--good); }
+  .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--good); animation: live 2.4s ease-in-out infinite; }
+  @keyframes live { 0%, 100% { box-shadow: 0 0 0 0 var(--good-soft); } 50% { box-shadow: 0 0 0 4px var(--good-soft); } }
+  .chip.bad .dot { animation: none; }
+  .metric .v { transition: color 1s ease; }
+  .metric .v.up { color: var(--good); transition: none; } .metric .v.down { color: var(--bad); transition: none; }
+  body.loading .metric .v, body.loading .big, body.loading .metric .s { color: transparent !important; border-radius: 8px; width: fit-content; min-width: 120px;
+    background: linear-gradient(90deg, var(--card-2) 25%, var(--line-2) 50%, var(--card-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+  body.loading .metric .s { min-width: 90px; margin-top: 6px; }
+  body.loading .metric .v .unit { color: transparent; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .toast li { animation: stepin .35s ease both; }
+  .toast li:nth-child(2) { animation-delay: .25s; } .toast li:nth-child(3) { animation-delay: .5s; } .toast li:nth-child(4) { animation-delay: .75s; } .toast li:nth-child(5) { animation-delay: 1s; }
+  @keyframes stepin { from { opacity: 0; transform: translateX(-4px); } }
   .chip.bad .dot { background: var(--bad); }
   .chip.blue { background: var(--blue); color: var(--blue-ink); }
   .avatar { width: 16px; height: 16px; border-radius: 50%; }
@@ -273,7 +285,7 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
 </style>
 </head>
-<body>
+<body class="loading">
 <nav>
   <div class="brand">
     <svg id="bell" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -821,8 +833,20 @@ function pushPoint(t, label) {
 }
 
 // ------------------------------------------------------------------ render
+// A brief green/red tint on a headline number when it moves.
+const lastShown = {};
+function flash(id, value) {
+  const prev = lastShown[id]; lastShown[id] = value;
+  if (prev === undefined || value == null || prev == null || Math.abs(value - prev) < 1e-9) return;
+  const el = $(id);
+  el.classList.remove("up", "down"); void el.offsetWidth;
+  el.classList.add(value > prev ? "up" : "down");
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("up", "down"), 1200);
+}
 function render() {
+  document.body.classList.remove("loading");
   const mark = S.oracle ?? S.pool;
+  flash("mOracle", S.oracle); flash("mPool", S.pool); flash("mTvl", Math.round((S.vaultStock * (S.oracle ?? S.pool) + S.vaultUsd) / 10));
   const age = S.now - S.report.at, stale = age > S.maxStaleness;
   const p = S.sessionParams[S.session];
 
@@ -981,30 +1005,55 @@ function drawPrice() {
   hit.addEventListener("mouseleave", () => { hv.style.display = "none"; tip.classList.remove("on"); });
 }
 
+// The ranges as prices, for drawing. A missing range keeps its last position with zero liquidity, so it can fade.
+function liqTarget(prev) {
+  const one = (r, L, i) => {
+    if (r[0] === r[1] || L === 0n) return prev ? { ...prev.ranges[i], L: 0 } : { a: 0, b: 0, L: 0 };
+    const [a, b] = [priceAtTick(r[0]), priceAtTick(r[1])].sort((x, y) => x - y);
+    return { a, b, L: Number(L) };
+  };
+  return { ranges: [one(S.base, S.liqBase, 0), one(S.limit, S.liqLimit, 1)], pool: S.pool, oracle: S.oracle };
+}
+let liqView = null, liqAnim = 0;
 function drawLiquidity() {
+  const target = liqTarget(liqView);
+  const same = liqView && JSON.stringify(liqView) === JSON.stringify(target);
+  if (!liqView || same || matchMedia("(prefers-reduced-motion: reduce)").matches) { liqView = target; drawLiqFrame(target); return; }
+  // Slide from what is on screen to the new ranges, so a rebalance is visible as movement.
+  const from = liqView, token = ++liqAnim, t0 = performance.now(), dur = 900;
+  const lerp = (x, y, k) => (x == null || y == null ? y : x + (y - x) * k);
+  const step = (now) => {
+    if (token !== liqAnim || chartMode !== "liquidity") { liqView = target; return; }
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    liqView = {
+      ranges: target.ranges.map((r, i) => {
+        const f = from.ranges[i].L ? from.ranges[i] : { ...r, L: 0 }, t = r.L ? r : { ...f, L: 0 };
+        return { a: lerp(f.a, t.a, e), b: lerp(f.b, t.b, e), L: lerp(f.L, t.L, e) };
+      }),
+      pool: lerp(from.pool, target.pool, e), oracle: e < 1 && from.oracle != null && target.oracle != null ? lerp(from.oracle, target.oracle, e) : target.oracle,
+    };
+    drawLiqFrame(liqView);
+    if (k < 1) requestAnimationFrame(step); else liqView = target;
+  };
+  requestAnimationFrame(step);
+}
+function drawLiqFrame(v) {
   const box = $("chart"), svg = $("chartSvg");
   const W = box.clientWidth, H = box.clientHeight, pl = 0, pr = 0, pt = 30, pb = 22;
   $("chartEmpty").hidden = true;
-  const ranges = [];
-  const add = (r, L, name, op) => {
-    if (r[0] === r[1] || L === 0n) return;
-    const [a, b] = [priceAtTick(r[0]), priceAtTick(r[1])].sort((x, y) => x - y);
-    ranges.push({ a, b, L: Number(L), name, op });
-  };
-  add(S.base, S.liqBase, "Main range", 1);
-  add(S.limit, S.liqLimit, "Limit range", 0.35);
+  const ranges = v.ranges.map((r, i) => ({ ...r, name: i ? "Limit range" : "Main range", op: i ? 0.35 : 1 })).filter((r) => r.L > 0 && r.b > r.a);
   if (!ranges.length) {
     svg.innerHTML = ""; $("chartEmpty").hidden = false;
     $("chartEmpty").textContent = S.halted || S.session === 4 ? "Liquidity pulled while the market is halted" : "No liquidity deployed";
     return;
   }
-  const xs = ranges.flatMap((r) => [r.a, r.b]).concat([S.pool]).concat(S.oracle ? [S.oracle] : []);
+  const xs = ranges.flatMap((r) => [r.a, r.b]).concat([v.pool]).concat(v.oracle ? [v.oracle] : []);
   let lo = Math.min(...xs), hi = Math.max(...xs);
   const pad = (hi - lo) * 0.45; lo = Math.max(0, lo - pad); hi += pad;
   const plotW = W - pl - pr, plotH = H - pt - pb - 16;
   const X = (p) => pl + ((p - lo) / (hi - lo)) * plotW;
   const bars = Math.max(30, Math.floor(plotW / 8)), bw = plotW / bars;
-  const maxL = Math.max(...ranges.map((r) => r.L)) + (ranges.length > 1 ? Math.min(...ranges.map((r) => r.L)) : 0);
+  const maxL = Math.max(...v.ranges.map((r) => r.L)) + Math.min(...v.ranges.map((r) => r.L));
   let g = "";
   for (let i = 0; i < bars; i++) {
     const p = lo + ((i + 0.5) / bars) * (hi - lo);
@@ -1032,8 +1081,8 @@ function drawLiquidity() {
     g += `<rect x="${X(p) - w / 2}" y="${pt + 6 + dy}" width="${w}" height="20" rx="6" fill="var(--card-solid)" stroke="var(--line-2)"/>`;
     g += `<text x="${X(p)}" y="${pt + 20 + dy}" text-anchor="middle" style="fill:var(--ink)">${label}</text>`;
   };
-  if (S.oracle) marker(S.oracle, "var(--oracle)", `Oracle ${usd(S.oracle)}`, true, 0);
-  marker(S.pool, "var(--ink-2)", `Pool ${usd(S.pool)}`, false, S.oracle && Math.abs(X(S.oracle) - X(S.pool)) < 140 ? 26 : 0);
+  if (v.oracle) marker(v.oracle, "var(--oracle)", `Oracle ${usd(v.oracle)}`, true, 0);
+  marker(v.pool, "var(--ink-2)", `Pool ${usd(v.pool)}`, false, v.oracle && Math.abs(X(v.oracle) - X(v.pool)) < 140 ? 26 : 0);
   svg.innerHTML = g;
   $("tip").classList.remove("on");
 }
@@ -1252,13 +1301,14 @@ $("swapBtn").onclick = async () => {
   const what = dir === "buy" ? `Bought ${amt(q.o)} ${tok.stock.sym}` : `Sold ${amt(q.i)} ${tok.stock.sym}`;
   await send(what, swapReq(amountIn), () => dir === "buy"
     ? `Paid ${usd(q.i)} at ${usd(q.execPrice)} · fee ${feePct(S.fee)}`
-    : `Received ${usd(q.o)} at ${usd(q.execPrice)} · fee ${feePct(S.fee)}`, dir === "buy" ? "Buy" : "Sell");
+    : `Received ${usd(q.o)} at ${usd(q.execPrice)} · fee ${feePct(S.fee)}`, dir === "buy" ? "Buy" : "Sell", $("swapBtn"));
 };
 
 // ------------------------------------------------------------------ transactions
-async function send(label, req, done, failLabel = label) {
+async function send(label, req, done, failLabel = label, btn = null) {
   if (busy) return;
   busy = true;
+  if (btn) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.innerHTML = `<span class="spin" style="display:inline-block;vertical-align:-2px;margin-right:8px;border-top-color:currentColor"></span>Confirming`; }
   document.body.style.cursor = "progress";
   const t = toast({ title: failLabel, body: "Waiting for confirmation" });
   try {
@@ -1272,6 +1322,7 @@ async function send(label, req, done, failLabel = label) {
     t.update("err", `${failLabel} failed`, esc(reason(e)), 7000);
   } finally {
     busy = false; document.body.style.cursor = "";
+    if (btn && btn.dataset.label) { btn.textContent = btn.dataset.label; btn.disabled = false; }
     await tick(); quoteSoon(0);
   }
 }
@@ -1307,13 +1358,13 @@ $("publish").onclick = async () => {
   const status = S.pickedStatus ?? S.report.status ?? 2;
   const cents = BigInt(Math.round(p * 100));
   await send(`Published ${STATUS_NAME[status]} report at ${usd(p)}`, { address: d.oracle, abi: oracleAbi, functionName: "push", args: [status, cents * 10n ** 16n, 10n] },
-    () => "The hook reads it on the next swap or poke", "Publish");
+    () => "The hook reads it on the next swap or poke", "Publish", $("publish"));
   S.priceTouched = false; S.pickedStatus = undefined;
 };
 $("haltSwitch").onclick = () => S.halted
   ? send("Trading resumed", { address: d.hook, abi: hookAbi, functionName: "resume" }, () => "The next observation opens a reopen window", "Resume")
   : send("Trading halted", { address: d.hook, abi: hookAbi, functionName: "halt" }, () => "Swaps revert; withdrawals still work", "Halt");
-$("poke").onclick = () => send("Poked", { address: d.hook, abi: hookAbi, functionName: "poke" }, null, "Poke");
+$("poke").onclick = () => send("Poked", { address: d.hook, abi: hookAbi, functionName: "poke" }, null, "Poke", $("poke"));
 $("claim").onclick = () => send("Curator fees claimed", { address: d.curator, abi: curatorAbi, functionName: "claimFees" }, () => "Paid through the curator contract to its owner", "Claim");
 document.querySelectorAll("[data-skip]").forEach((b) => (b.onclick = async () => {
   const sec = Number(b.dataset.skip);

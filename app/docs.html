@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..600&display=swap" rel="stylesheet">
 <script>
   // same theme as the vault page, set before paint
+  document.documentElement.classList.add("js");
   try { const t = new URLSearchParams(location.search).get("theme") || localStorage.getItem("afterbell-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
 </script>
 <style>
@@ -134,6 +135,37 @@
   .metric .v span { color: var(--ink-2); }
   .metric .s { font-size: 13px; color: var(--ink-2); }
 
+  /* the simulation: a normal pool and Afterbell side by side */
+  .simhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 22px; }
+  .simstep { color: var(--ink-2); font-size: 14px; margin-top: 4px; min-height: 22px; transition: opacity .25s; }
+  .ghost { height: 32px; padding: 0 12px; border-radius: 8px; background: var(--card-2); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .ghost:hover { background: var(--line-2); }
+  .ghost svg { width: 12px; height: 12px; }
+  .lane + .lane { margin-top: 22px; }
+  .lanehead { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; margin-bottom: 8px; }
+  .lanehead b { font-weight: 500; }
+  .cap { color: var(--ink-2); text-align: right; transition: color .3s; }
+  .cap.bad { color: var(--bad); } .cap.good { color: var(--good); }
+  .track { position: relative; height: 64px; border-radius: 12px; background: var(--card-2); overflow: hidden; }
+  .track svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mk { position: absolute; top: 0; bottom: 0; width: 0; }
+  .mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; border-left: 2px solid var(--blue); }
+  .mk.oracle::before { border-left: 1.5px dashed var(--ink-2); }
+  .mk span { position: absolute; left: 6px; font-size: 11px; white-space: nowrap; color: var(--ink-2); }
+  .mk.oracle span { top: 4px; } .mk.pool span { bottom: 4px; color: var(--blue); }
+  .mk.flipped span { left: auto; right: 6px; }
+  .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); margin-top: 8px; }
+  .progress { height: 2px; border-radius: 2px; background: var(--card-2); margin-top: 18px; overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--blue); }
+  .flow .box { transition: box-shadow .3s, background .3s, opacity .3s; }
+  .flow.playing .box { opacity: .55; }
+  .flow.playing .box.active { opacity: 1; box-shadow: 0 0 0 1.5px var(--blue); }
+  .flow.playing .box.done { opacity: 1; }
+
+  /* sections fade in as you reach them */
+  .js section { opacity: 0; transform: translateY(10px); transition: opacity .6s ease, transform .6s ease; }
+  .js section.in { opacity: 1; transform: none; }
+
   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--card-2); padding: 2px 6px; border-radius: 6px; }
   pre { margin: 12px 0 0; padding: 16px; border-radius: 12px; background: var(--card-2); overflow-x: auto; font-size: 13px; line-height: 1.6; }
   pre code { background: none; padding: 0; }
@@ -157,8 +189,9 @@
     .day div { font-size: 0; padding: 0; }
     .daynote { display: none; }
     .hide-sm { display: none; }
+    .lanehead { flex-direction: column; gap: 2px; } .cap { text-align: left; }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .js section { opacity: 1; transform: none; transition: none; } }
 </style>
 </head>
 <body>
@@ -231,10 +264,26 @@
 
     <section id="swap">
       <h2>Inside a swap</h2>
-      <p class="intro">What happens when someone trades right after the price moved, all in one transaction:</p>
+      <p class="intro">What happens when someone trades right after the price moved. Watch a normal pool and Afterbell face the same jump:</p>
+      <div class="card" id="sim">
+        <div class="simhead">
+          <div><h3>The stock jumps from $200 to $212</h3><div class="simstep" id="simStep">&nbsp;</div></div>
+          <button class="ghost" id="simPlay" aria-label="Replay the simulation"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Replay</button>
+        </div>
+        <div class="lane">
+          <div class="lanehead"><b>Normal v4 pool</b><span class="cap" id="cap0">&nbsp;</span></div>
+          <div class="track"><svg viewBox="0 0 600 64" preserveAspectRatio="none" id="svg0"></svg><div class="mk oracle" id="o0"><span></span></div><div class="mk pool" id="p0"><span></span></div></div>
+        </div>
+        <div class="lane">
+          <div class="lanehead"><b>Afterbell</b><span class="cap" id="cap1">&nbsp;</span></div>
+          <div class="track"><svg viewBox="0 0 600 64" preserveAspectRatio="none" id="svg1"></svg><div class="mk oracle" id="o1"><span></span></div><div class="mk pool" id="p1"><span></span></div></div>
+        </div>
+        <div class="axis"><span>$186</span><span>$196</span><span>$206</span><span>$216</span><span>$226</span></div>
+        <div class="progress"><i id="simBar"></i></div>
+      </div>
       <div class="card">
         <div class="flow-label"><span>One transaction</span><span>Afterbell's part in blue</span></div>
-        <div class="flow">
+        <div class="flow" id="flow">
           <div class="box"><b>Trade arrives</b><span>Someone swaps in the pool.</span></div>
           <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
           <div class="box hook"><b>Pull liquidity</b><span>The hook takes all of it out.</span></div>
@@ -372,6 +421,96 @@ python3 -m http.server 8090   # open http://localhost:8090/app/</code></pre>
     links.forEach((a, i) => a.classList.toggle("on", i === cur));
   };
   addEventListener("scroll", spy, { passive: true }); spy();
+
+  // Sections fade in once as they come into view.
+  const reveal = () => document.querySelectorAll("section:not(.in)").forEach((s) => { if (s.getBoundingClientRect().top < innerHeight * 0.92) s.classList.add("in"); });
+  addEventListener("scroll", reveal, { passive: true }); addEventListener("resize", reveal); addEventListener("load", reveal); reveal();
+
+  // ---------------------------------------------------------------- simulation
+  // Two lanes on one price axis: liquidity (blue block), pool price (blue line), oracle (dashed line).
+  const LO = 186, HI = 226, x = (p) => ((p - LO) / (HI - LO)) * 100;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const start = () => [
+    { lo: 188, hi: 212, show: 1, pool: 200, oracle: 200, loss: 0 },
+    { lo: 188, hi: 212, show: 1, pool: 200, oracle: 200, loss: 0 },
+  ];
+  let lanes = start();
+  const $ = (id) => document.getElementById(id);
+  const usd = (p) => "$" + p.toFixed(0);
+  function draw() {
+    lanes.forEach((l, i) => {
+      let g = "";
+      // the stock LPs sold below the market: from $200 up to where the pool now sits
+      if (l.loss > 0) g += `<rect x="${x(200) * 6}" y="0" width="${(x(l.pool) - x(200)) * 6}" height="64" fill="var(--bad)" opacity="${0.18 * l.loss}"/>`;
+      g += `<rect x="${x(l.lo) * 6}" y="14" width="${(x(l.hi) - x(l.lo)) * 6}" height="36" rx="4" fill="var(--blue)" opacity="${0.28 * l.show}"/>`;
+      g += `<rect x="${x(l.lo) * 6}" y="14" width="${(x(l.hi) - x(l.lo)) * 6}" height="2" fill="var(--blue)" opacity="${0.8 * l.show}"/>`;
+      $("svg" + i).innerHTML = g;
+      const o = $("o" + i), p = $("p" + i);
+      o.style.left = x(l.oracle) + "%"; p.style.left = x(l.pool) + "%";
+      o.querySelector("span").textContent = "Oracle " + usd(l.oracle);
+      p.querySelector("span").textContent = "Pool " + usd(l.pool);
+      o.classList.toggle("flipped", x(l.oracle) > 78); p.classList.toggle("flipped", x(l.pool) > 78);
+    });
+  }
+  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+  let run = 0;
+  function tween(i, to, ms, token) {
+    if (reduce) { Object.assign(lanes[i], to); draw(); return Promise.resolve(); }
+    const from = { ...lanes[i] };
+    return new Promise((res) => {
+      const t0 = performance.now();
+      const f = (now) => {
+        if (token !== run) return res();
+        const k = Math.min(1, (now - t0) / ms), e = ease(k);
+        for (const key in to) lanes[i][key] = from[key] + (to[key] - from[key]) * e;
+        draw();
+        k < 1 ? requestAnimationFrame(f) : res();
+      };
+      requestAnimationFrame(f);
+    });
+  }
+  const wait = (ms, token) => new Promise((r) => setTimeout(r, reduce || token !== run ? 0 : ms));
+  const boxes = [...document.querySelectorAll("#flow .box")];
+  function stepUI(n, text, c0, c1, k0 = "", k1 = "") {
+    $("simStep").textContent = text;
+    $("cap0").textContent = c0; $("cap0").className = "cap " + k0;
+    $("cap1").textContent = c1; $("cap1").className = "cap " + k1;
+    boxes.forEach((b, i) => { b.classList.toggle("active", i === n); b.classList.toggle("done", n > i); });
+    $("simBar").style.width = Math.max(0, n + 1) / 5 * 100 + "%";
+  }
+  async function play() {
+    const token = ++run;
+    lanes = start(); draw();
+    $("flow").classList.add("playing");
+    stepUI(-1, "Both pools quote $200, matching the market.", "Quoting $200", "Quoting $200");
+    $("simBar").style.width = "0%";
+    await wait(1400, token);
+    await Promise.all([tween(0, { oracle: 212 }, 700, token), tween(1, { oracle: 212 }, 700, token)]);
+    stepUI(-1, "News: the real price jumps to $212. Neither pool has traded yet.", "Still offering stock at $200", "Still offering stock at $200");
+    await wait(1600, token);
+    stepUI(0, "A trader arrives.", "Arbitrageur buys the cheap stock…", "Before the trade, the hook steps in…");
+    await wait(1100, token);
+    stepUI(1, "Afterbell pulls all of its liquidity out of the pool.", "Arbitrageur buys the cheap stock…", "Liquidity pulled", "", "");
+    await Promise.all([tween(0, { pool: 212, loss: 1 }, 1600, token), tween(1, { show: 0 }, 700, token)]);
+    stepUI(2, "With nothing to trade against, the empty pool's price is moved to $212 for free.", "LPs sold stock below the market price", "Empty pool moved to $212, no trade needed", "bad", "");
+    await tween(1, { pool: 212 }, 900, token);
+    await wait(500, token);
+    stepUI(3, "The liquidity goes back in, centred on the new price.", "LPs sold stock below the market price", "Liquidity back around $212", "bad", "");
+    await tween(1, { lo: 200, hi: 225, show: 1 }, 900, token);
+    await wait(500, token);
+    stepUI(4, "The trade fills at the real price, with the session's fee.", "LPs sold stock below the market price", "Trade fills at $212. Nothing stale to pick off.", "bad", "good");
+    if (token === run) $("simBar").style.width = "100%";
+  }
+  draw();
+  $("simPlay").onclick = play;
+  // Play once when the simulation first comes into view.
+  let played = false;
+  const maybePlay = () => {
+    if (played) return;
+    const r = $("sim").getBoundingClientRect();
+    if (r.top < innerHeight * 0.75 && r.bottom > 0) { played = true; play(); }
+  };
+  addEventListener("scroll", maybePlay, { passive: true }); addEventListener("load", maybePlay); maybePlay();
 </script>
 </body>
 </html>
