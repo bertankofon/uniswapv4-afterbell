@@ -4,7 +4,7 @@
 
 [![test](https://github.com/bertankofon/uniswapv4-afterbell/actions/workflows/test.yml/badge.svg)](https://github.com/bertankofon/uniswapv4-afterbell/actions/workflows/test.yml)
 
-**Live site:** [afterbell-uhi.vercel.app](https://afterbell-uhi.vercel.app) (landing, app reading the Unichain Sepolia deployment, docs)
+**Live site:** [afterbell-uhi.vercel.app](https://afterbell-uhi.vercel.app) (landing, a tradeable app on four Unichain Sepolia markets with real prices, docs)
 
 **Session-aware, curator-managed liquidity for tokenized-equity pools on Uniswap v4.**
 
@@ -218,44 +218,59 @@ dashboard opens it.
 After each transaction a notification lists what the hook did inside it, for example the free price move and the
 re-centring that a normal pool would not show.
 
+On the live site anyone can trade: connect a wallet, take test ETH from a Unichain Sepolia faucet, mint test USDC and
+stock with one click, and buy or sell on any of the four markets. The **market clock** under the headline lets you drag
+through the trading week to preview each session's fee, range and the cost of a trade; the venue's wallet (and a local
+chain) can also apply the previewed session to the pool.
+
 On a local chain the **market controls** publish v11 oracle reports, halts and resumes, poke, claim fees and move the
-clock. The key above is anvil's public test key. Pass `?rpc=` for another network (read-only) and `?theme=light` or
-`?theme=dark` to pick a theme.
+clock. The key above is anvil's public test key. Pass `?rpc=` for another network, `?m=TSLA` (or NVDA, AAPL, AMZN) to
+open a market, and `?theme=light` or `?theme=dark` to pick a theme.
 
 ### Testnet: live on Unichain Sepolia
 
-Afterbell is deployed on **Unichain Sepolia** (chain 1301) against Uniswap's own v4 PoolManager, with a seeded vault
-(1,000 xDEMO and $200,000). Addresses are also in `deployments/1301.json`; every transaction is in
-`broadcast/DemoDeploy.s.sol/1301/`.
+Four tokenized-stock markets run on **Unichain Sepolia** (chain 1301) against Uniswap's own v4 PoolManager: TSLA, NVDA,
+AAPL and AMZN, each paired with a test USDC. Each market has its own oracle, Afterbell hook, timelocked curator and a
+vault seeded with $200,000 a side. The tokens are test tokens anyone can mint from the app; they are not issued by or
+affiliated with the companies.
 
-| Contract | Address |
+**Real prices, real sessions.** `script/relay.py` runs every 10 minutes as a GitHub Action
+(`.github/workflows/relay.yml`). It reads each stock's latest price, pre- and post-market included, from Yahoo
+Finance's public chart data, works out the US equity session from the New York clock (pre, regular, post, overnight,
+weekend), pushes both to the market's oracle in the Data Streams v11 shape, and pokes the hook. So the pools move with
+the real stock and change fee and range width as the real trading day moves on. This stands in for a Chainlink Data
+Streams feed, which needs a commercial API key; `DataStreamsOracle` is the drop-in for production.
+
+| Market | Hook | Oracle (v11 format) | Test stock | Curator (1 h timelock) |
+|---|---|---|---|---|
+| **TSLA** | [`0x0ed2179D703124BA9D4D4f1522c4023266Bdaa80`](https://sepolia.uniscan.xyz/address/0x0ed2179D703124BA9D4D4f1522c4023266Bdaa80) | [`0x0eB3aB74850624a6CB8F1a3780801421A9Ff4fE3`](https://sepolia.uniscan.xyz/address/0x0eB3aB74850624a6CB8F1a3780801421A9Ff4fE3) | [`0xa5E454CE5BCBC278E0D46F544EFeC4Ec6b45DDC2`](https://sepolia.uniscan.xyz/address/0xa5E454CE5BCBC278E0D46F544EFeC4Ec6b45DDC2) | [`0x8F1f7c90d05a44cD1d56a57bB1afF7FdC0a0BFE4`](https://sepolia.uniscan.xyz/address/0x8F1f7c90d05a44cD1d56a57bB1afF7FdC0a0BFE4) |
+| **NVDA** | [`0xbb4872698945f0A59727177196d5351a5eD12A80`](https://sepolia.uniscan.xyz/address/0xbb4872698945f0A59727177196d5351a5eD12A80) | [`0x95Ae47FeEA48461DC05baB144E296362A948ebf0`](https://sepolia.uniscan.xyz/address/0x95Ae47FeEA48461DC05baB144E296362A948ebf0) | [`0xde6bdb25516Ce7738382D80Ac43D39C46a7B5365`](https://sepolia.uniscan.xyz/address/0xde6bdb25516Ce7738382D80Ac43D39C46a7B5365) | [`0xaf63A5a844d1Bd5feEb57a10Ff9F4767E98df61B`](https://sepolia.uniscan.xyz/address/0xaf63A5a844d1Bd5feEb57a10Ff9F4767E98df61B) |
+| **AAPL** | [`0xFb8AEc10f1c3aFEf269fe469ad8423109579aa80`](https://sepolia.uniscan.xyz/address/0xFb8AEc10f1c3aFEf269fe469ad8423109579aa80) | [`0xe352197E76c98FFC89DB2206684FF0B893912DEd`](https://sepolia.uniscan.xyz/address/0xe352197E76c98FFC89DB2206684FF0B893912DEd) | [`0x7a82EC45389c8F75021A97b456A651EBE29D20e9`](https://sepolia.uniscan.xyz/address/0x7a82EC45389c8F75021A97b456A651EBE29D20e9) | [`0xc96C013ce649E4bFDc0B5913d17185F66db00E77`](https://sepolia.uniscan.xyz/address/0xc96C013ce649E4bFDc0B5913d17185F66db00E77) |
+| **AMZN** | [`0xBFb63e9b5c91e440e6d29736B4c256c487d32A80`](https://sepolia.uniscan.xyz/address/0xBFb63e9b5c91e440e6d29736B4c256c487d32A80) | [`0x45C758Ae3f16216f44c0e985196566B85983f158`](https://sepolia.uniscan.xyz/address/0x45C758Ae3f16216f44c0e985196566B85983f158) | [`0x677432001266EC2AACa0D4565f8e21367754917C`](https://sepolia.uniscan.xyz/address/0x677432001266EC2AACa0D4565f8e21367754917C) | [`0xaD951E0dC51E784b05101294416d3544E062EE05`](https://sepolia.uniscan.xyz/address/0xaD951E0dC51E784b05101294416d3544E062EE05) |
+
+| Shared | Address |
 |---|---|
-| Hook (`AfterbellHook`) | [`0xd03644cC19798Be992EF760C086fb928A0836a80`](https://sepolia.uniscan.xyz/address/0xd03644cC19798Be992EF760C086fb928A0836a80) |
-| Curator (`AfterbellCurator`, 1 h timelock) | [`0x73F2020a70f3780De9F9DdD907D9b95d77154ee4`](https://sepolia.uniscan.xyz/address/0x73F2020a70f3780De9F9DdD907D9b95d77154ee4) |
-| LP shares (`AfterbellShares`) | [`0xd4688727F2C4AC222E6584D83ACC1F4C0C887038`](https://sepolia.uniscan.xyz/address/0xd4688727F2C4AC222E6584D83ACC1F4C0C887038) |
-| Lens | [`0x2172467a9DDd3AAed527c0d5265384f38915B19f`](https://sepolia.uniscan.xyz/address/0x2172467a9DDd3AAed527c0d5265384f38915B19f) |
-| Oracle (mock, v11 format) | [`0x8Fa9DAD7daC3ff7d71fb82a5AaAfb1Bcd9315E66`](https://sepolia.uniscan.xyz/address/0x8Fa9DAD7daC3ff7d71fb82a5AaAfb1Bcd9315E66) |
-| Test stock `xDEMO` | [`0x3fc87e550EB01a1e85C529BADD912038552DFfF4`](https://sepolia.uniscan.xyz/address/0x3fc87e550EB01a1e85C529BADD912038552DFfF4) |
-| Test dollar `dUSD` | [`0xFa50F33557C3D2Bbe62ee54e4d64BDCd91E8a3f1`](https://sepolia.uniscan.xyz/address/0xFa50F33557C3D2Bbe62ee54e4d64BDCd91E8a3f1) |
-| Swap router (`PoolSwapTest`) | [`0xd40885458bb3150B9f63623DAebF83f7a2B3fBA3`](https://sepolia.uniscan.xyz/address/0xd40885458bb3150B9f63623DAebF83f7a2B3fBA3) |
+| Test USDC | [`0xd0B78E49dc99547dF087Cc173e0819cEB3d6314C`](https://sepolia.uniscan.xyz/address/0xd0B78E49dc99547dF087Cc173e0819cEB3d6314C) |
+| Swap router (`PoolSwapTest`) | [`0xE9629E0cc72f3eCCFe1cc629B000A650c871ac4b`](https://sepolia.uniscan.xyz/address/0xE9629E0cc72f3eCCFe1cc629B000A650c871ac4b) |
 | Uniswap v4 PoolManager | [`0x00B036B58a818B1BC34d502D3fE730Db729e62AC`](https://sepolia.uniscan.xyz/address/0x00B036B58a818B1BC34d502D3fE730Db729e62AC) |
 
-Nobody publishes oracle reports to a testnet demo between visits, so on public testnets the demo deploy lets the venue
-accept reports up to 7 days old (`setTiming`) instead of 10 minutes; locally the 10-minute rule applies. Open the app
-read-only against it with `app/vault.html?rpc=https://sepolia.unichain.org`.
+Every address is also in `deployments/1301.json` and every transaction in `broadcast/MarketsDeploy.s.sol/1301/`.
+On testnet the hooks accept reports up to a day old (`setTiming`), so a stalled scheduler does not halt the pools;
+locally the 10-minute rule applies.
 
-To deploy your own:
+To deploy your own (116 transactions, about 51M gas in all):
 
 ```bash
-FOUNDRY_PROFILE=deploy forge script script/DemoDeploy.s.sol --rpc-url https://sepolia.unichain.org \
-  --account <your keystore> --broadcast --gas-estimate-multiplier 200 --slow
-forge script script/Afterbell.s.sol --sig "status()" --rpc-url https://sepolia.unichain.org
+FOUNDRY_PROFILE=deploy forge script script/MarketsDeploy.s.sol --rpc-url https://sepolia.unichain.org \
+  --account <your keystore> --sender <your address> --broadcast --gas-estimate-multiplier 200 --slow
+RELAYER_PRIVATE_KEY=... python3 script/relay.py     # or add it as a repository secret for the scheduled relay
 ```
 
-The whole deploy is 31 transactions, about 14M gas. Keep the multiplier at 200: the hook's deployment uses 6.7M gas,
-and at 300 its gas limit goes over Unichain's per-transaction cap.
+Keep the multiplier at 200: the hook's deployment uses 6.7M gas, and at 300 its gas limit goes over Unichain's
+per-transaction cap. `script/DemoDeploy.s.sol` deploys a single market (with its own PoolManager on a local chain).
 
-`DemoDeploy` knows Uniswap's PoolManager on Unichain Sepolia, Base Sepolia, Sepolia and Arbitrum Sepolia.
+`MarketsDeploy` and `DemoDeploy` know Uniswap's PoolManager on Unichain Sepolia, Base Sepolia, Sepolia and Arbitrum Sepolia.
+
 `script/Afterbell.s.sol` drives a deployment: `status`, `market(status, cents)`, `buy`, `sell`, `halt`, `resume`,
 `poke`, `claimFees`. For a production pool, `script/DeployAfterbell.s.sol` deploys only the hook (with an existing
 oracle and tokens). The gas estimate multiplier is needed because forge simulates every call of a script in one
@@ -318,10 +333,13 @@ src/
   mocks/MockVerifierProxy.sol    verifier stand-in: same payload layout, one signing key
 script/
   DeployAfterbell.s.sol     hook at a mined address, default config, pool at the oracle price
-  DemoDeploy.s.sol          a complete demo deployment (tokens, oracle, hook, curator, router, seeded vault)
+  DemoDeploy.s.sol          a complete single-market demo deployment (tokens, oracle, hook, curator, router, vault)
+  MarketsDeploy.s.sol       the four-market testnet deployment (TSLA, NVDA, AAPL, AMZN against test USDC)
+  relay.py                  feeds the testnet oracles real prices and the New York session (runs every 10 min)
   Afterbell.s.sol           command line for a demo deployment
 app/index.html              landing page
 app/vault.html              dashboard (the app)
+app/logos.js                stock logos for the test markets
 app/docs.html               how it works, in plain language
 demo/                       simulation results, charts, scripted local week
 ```

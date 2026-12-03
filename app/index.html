@@ -334,9 +334,10 @@
     <span>Testnet demo · Uniswap v4 hook</span>
     <nav><a href="docs.html">Docs</a><a href="https://github.com/bertankofon/uniswapv4-afterbell" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
-  <div class="wrap"><p class="disclaimer">Testnet demo on Unichain Sepolia. TSLA, NVDA, AAPL and AMZN here are test tokens with no value; they are not issued by, affiliated with or endorsed by Tesla, NVIDIA, Apple or Amazon. Prices are real market data relayed every 10 minutes. Nothing here is investment advice.</p></div>
+  <div class="wrap"><p class="disclaimer">Testnet demo on Unichain Sepolia. TSLA, NVDA, AAPL and AMZN here are test tokens with no value; they are not issued by, affiliated with or endorsed by Tesla, NVIDIA, Apple or Amazon, whose logos and names are their trademarks and appear only to identify the stock each market tracks. Prices are real market data relayed every 10 minutes. Nothing here is investment advice.</p></div>
 </footer>
 
+<script src="logos.js"></script>
 <script type="module">
   // Live market cards, read straight from the Unichain Sepolia deployment.
   import { createPublicClient, http, parseAbi, formatUnits } from "https://esm.sh/viem@2.21.55";
@@ -344,9 +345,8 @@
   const pub = createPublicClient({ transport: http(RPC, { batch: { batchSize: 64, wait: 20 }, retryCount: 4, retryDelay: 800 }) });
   const oracleAbi = parseAbi(["function latestReport() view returns ((int192 mid, int192 bid, int192 ask, uint64 lastSeenTimestampNs, uint32 marketStatus, uint32 observationsTimestamp, uint32 expiresAt))"]);
   const hookAbi = parseAbi(["function currentFee() view returns (uint24)", "function currentSnapshot() view returns ((uint8 session, uint8 market, uint256 price, uint256 spreadBps, uint160 sqrtPriceX96, int24 tick, uint64 until))"]);
-  const BADGE = { TSLA: ["#cc0000", "T"], NVDA: ["#76b900", "N"], AAPL: ["#555", "A"], AMZN: ["#ff9900", "a"] };
   const SESS = [["Regular", "#79cf9d"], ["Pre/post", "#d99a52"], ["Overnight", "#8592f0"], ["Weekend", "#8d909a"], ["Halted", "#ec7370"], ["Reopen", "#b79cf5"]];
-  const badge = (s) => { const b = BADGE[s] || ["#444", s[0]]; return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="${b[0]}"/><text x="16" y="21.5" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" font-family="Inter, sans-serif">${b[1]}</text></svg>`; };
+  const badge = (s) => window.stockLogo(s) || "";
   async function loadMarkets() {
     try {
       const chain = await pub.getChainId();
