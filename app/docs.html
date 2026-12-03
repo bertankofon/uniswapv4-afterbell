@@ -281,7 +281,7 @@
         <div class="daynote"><span style="flex:5.5">Thin quotes</span><span style="flex:6.5">Real exchange price</span><span style="flex:4">Thin quotes</span><span style="flex:8">Very thin</span></div>
         <p class="muted small" style="margin:18px 0 0">On weekends there is only an estimate from perpetual futures. During a trading halt the price is frozen. And when the market reopens, the price can jump.</p>
       </div>
-      <p style="margin-top:20px">A normal Uniswap pool quotes the same range and fee through all of that. When the real price jumps, the pool still offers the old price, and the first arbitrageur buys from LPs at a discount. That loss is why tokenized-stock pools stay shallow.</p>
+      <p style="margin-top:20px">A normal Uniswap pool quotes the same range and fee through all of that. When the real price jumps, the pool still offers the old price, and the first arbitrageur buys from LPs at a discount. That loss has a name: <b style="font-weight:500">LVR</b>, loss-versus-rebalancing. It is the main cost of providing liquidity, and it is why tokenized-stock pools stay shallow. Afterbell exists to cut it.</p>
     </section>
 
     <section id="how">
@@ -407,7 +407,7 @@
       <p class="intro">A 30-week simulation: the same capital and the same traders, a normal v4 pool against Afterbell.</p>
       <div class="card">
         <div class="metrics">
-          <div class="metric"><div class="k">Lost to arbitrage</div><div class="v">−94<span>%</span></div><div class="s">$300 a week instead of $4,804</div></div>
+          <div class="metric"><div class="k">LVR (lost to arbitrage)</div><div class="v">−94<span>%</span></div><div class="s">$300 a week instead of $4,804</div></div>
           <div class="metric"><div class="k">Weeks with less lost</div><div class="v">30<span> of 30</span></div><div class="s">Every single week</div></div>
           <div class="metric"><div class="k">Net, per week</div><div class="v">+$3.1<span>K</span></div><div class="s">95% range +$1.2K to +$4.9K</div></div>
         </div>

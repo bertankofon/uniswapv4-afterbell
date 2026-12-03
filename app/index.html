@@ -84,6 +84,29 @@
   .row .side p { color: var(--ink-2); font-size: 15px; margin: 14px 0 0; }
   .row .side .sticky { position: sticky; top: 104px; }
 
+  /* LVR */
+  .lvrdef { font-family: var(--display); font-weight: 500; font-size: 26px; line-height: 1.3; letter-spacing: -.02em; margin: 0; max-width: 720px; }
+  .lvrdef b { color: var(--brass); font-weight: 600; }
+  .bars { margin-top: 40px; display: flex; flex-direction: column; gap: 18px; }
+  .bar2 .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-size: 14px; }
+  .bar2 .top b { font-weight: 500; }
+  .bar2 .top span { font-family: var(--display); font-weight: 600; font-size: 24px; letter-spacing: -.03em; }
+  .bar2 .track { height: 14px; border-radius: 4px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
+  .bar2 .fill { height: 100%; width: 0; border-radius: 3px; transition: width 1.4s cubic-bezier(.2, .8, .2, 1); }
+  .bar2.ord .fill { background: repeating-linear-gradient(90deg, rgba(236, 115, 112, .75) 0 6px, rgba(236, 115, 112, .45) 6px 8px); }
+  .bar2.ab .fill { background: var(--brass); }
+  .barsnote { font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin-top: 4px; }
+  .versus { display: grid; grid-template-columns: 170px 1fr 1fr; margin-top: 44px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .versus > div { padding: 16px 20px; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.45; }
+  .versus > div:nth-child(-n+3) { border-top: 0; }
+  .versus .h { font-family: var(--mono); font-size: 12px; color: var(--ink-3); background: var(--bg-2); }
+  .versus .h.ab { color: var(--brass); }
+  .versus .k { color: var(--ink-3); font-size: 14px; }
+  .versus .o { color: var(--ink-2); }
+  .versus .a { background: linear-gradient(90deg, rgba(224, 176, 98, .06), transparent); }
+  .versus .o i, .versus .a i { font-style: normal; display: inline-block; width: 18px; font-family: var(--mono); }
+  .versus .o i { color: var(--bad); } .versus .a i { color: var(--good); }
+
   /* jump simulation */
   .sim { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); padding: 26px; }
   .simtop { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 22px; }
@@ -155,6 +178,9 @@
     .stats > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); margin-top: 24px; }
     .steps div { font-size: 9.5px; }
     .lanehead { flex-direction: column; gap: 0; } .cap { text-align: left; }
+    .lvrdef { font-size: 21px; }
+    .versus { grid-template-columns: 1fr 1fr; } .versus .k { grid-column: 1 / -1; padding-bottom: 0; background: var(--bg-2); } .versus .h.blank { display: none; }
+    .versus > div:nth-child(-n+3) { border-top: 1px solid var(--line); } .versus .h { border-top: 0 !important; }
     .sub .cta, .endbox .cta { flex-wrap: wrap; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .fade { opacity: 1; transform: none; } }
@@ -164,7 +190,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html"><img src="logo.svg" alt="">Afterbell</a>
-    <nav class="menu"><a href="#jump">How it works</a><a href="docs.html">Docs</a><a href="https://github.com/bertankofon/uniswapv4-afterbell" target="_blank" rel="noopener">GitHub</a></nav>
+    <nav class="menu"><a href="#lvr">LVR</a><a href="#jump">How it works</a><a href="docs.html">Docs</a><a href="https://github.com/bertankofon/uniswapv4-afterbell" target="_blank" rel="noopener">GitHub</a></nav>
     <div class="right"><a class="btn primary" href="vault.html">Launch app</a></div>
   </div>
 </header>
@@ -175,7 +201,7 @@
       <div class="status" id="status"><i></i><span id="statusText">Regular hours · 0.30% fee</span></div>
       <h1>Liquidity that keeps <span>market hours.</span></h1>
       <div class="sub">
-        <p>Tokenized stocks trade all night. Their price doesn't. Afterbell is a Uniswap v4 hook that moves its liquidity with the market's clock, so a price jump stops being a free gift to arbitrageurs.</p>
+        <p>Tokenized stocks trade all night. Their price doesn't. Afterbell is a Uniswap v4 hook that moves its liquidity with the market's clock and cuts LVR, the loss LPs take when arbitrageurs trade against a stale price.</p>
         <div class="cta">
           <a class="btn primary" href="vault.html">Launch app <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
           <a class="btn line" href="docs.html">Read the docs</a>
@@ -198,10 +224,32 @@
   </section>
 
   <div class="wrap">
+    <section class="row" id="lvr">
+      <div class="side"><div class="sticky fade">
+        <div class="n">01</div><h2>Cutting LVR</h2>
+        <p>Loss-versus-rebalancing is the main cost of being an LP. On tokenized stocks it peaks every time the market reopens.</p>
+      </div></div>
+      <div class="fade" id="lvrBody">
+        <p class="lvrdef"><b>LVR</b> is what LPs lose when their pool still quotes an old price and arbitrageurs trade against it. The pool sells too cheap or buys too dear; the gap is the arbitrageur's profit.</p>
+        <div class="bars">
+          <div class="bar2 ord"><div class="top"><b>Ordinary v4 pool</b><span>$4,804</span></div><div class="track"><div class="fill" data-w="100"></div></div></div>
+          <div class="bar2 ab"><div class="top"><b>Afterbell</b><span>$300</span></div><div class="track"><div class="fill" data-w="6.2"></div></div></div>
+          <div class="barsnote">Lost to arbitrage per week, average of 30 simulated weeks, $400k of liquidity. −94%.</div>
+        </div>
+        <div class="versus">
+          <div class="h blank"></div><div class="h">Ordinary pool</div><div class="h ab">With Afterbell</div>
+          <div class="k">The price jumps</div><div class="o"><i>×</i>Keeps quoting the old price until arbitrageurs trade it back</div><div class="a"><i>✓</i>Moves the empty pool to the new price before the first trade</div>
+          <div class="k">Who pays the gap</div><div class="o"><i>×</i>LPs</div><div class="a"><i>✓</i>Nobody: there is no stale price left</div>
+          <div class="k">Nights and weekends</div><div class="o"><i>×</i>Same range and fee as in market hours</div><div class="a"><i>✓</i>Wider range, higher fee while the price is uncertain</div>
+          <div class="k">Trading halts</div><div class="o"><i>×</i>Keeps trading on a frozen price</div><div class="a"><i>✓</i>Stops trading; LPs can still withdraw</div>
+        </div>
+      </div>
+    </section>
+
     <section class="row" id="jump">
       <div class="side"><div class="sticky fade">
-        <div class="n">01</div><h2>Every gap is someone's profit</h2>
-        <p>The stock reopens 6% higher. An ordinary pool sells at the old price. Afterbell moves first.</p>
+        <div class="n">02</div><h2>LVR, live</h2>
+        <p>The stock reopens 6% higher. Watch where the gap goes in each pool.</p>
       </div></div>
       <div class="sim fade" id="sim">
         <div class="simtop"><div class="simstep" id="simStep">&nbsp;</div>
@@ -216,12 +264,12 @@
 
     <section class="row">
       <div class="side"><div class="sticky fade">
-        <div class="n">02</div><h2>Tested over 30 weeks</h2>
+        <div class="n">03</div><h2>Tested over 30 weeks</h2>
         <p>Same capital, same traders, an ordinary v4 pool against Afterbell.</p>
       </div></div>
       <div class="fade">
         <div class="stats">
-          <div><div class="n">−94<small>%</small></div><p>less lost to arbitrage.</p></div>
+          <div><div class="n">−94<small>%</small></div><p>LVR: less lost to arbitrage.</p></div>
           <div><div class="n">30<small>/30</small></div><p>weeks where LPs lost less.</p></div>
           <div><div class="n">+$3.1<small>k</small></div><p>a week ahead, on $400k of liquidity.</p></div>
         </div>
@@ -230,7 +278,7 @@
 
     <section class="row">
       <div class="side"><div class="sticky fade">
-        <div class="n">03</div><h2>Built for a regulated venue</h2>
+        <div class="n">04</div><h2>Built for a regulated venue</h2>
         <p>Every party can only do its own job.</p>
       </div></div>
       <div class="who fade">
@@ -265,6 +313,13 @@
   // fade in as things come into view
   const fade = () => document.querySelectorAll(".fade:not(.in)").forEach((el) => { if (el.getBoundingClientRect().top < innerHeight * 0.9) el.classList.add("in"); });
   addEventListener("scroll", fade, { passive: true }); addEventListener("load", fade); fade();
+
+  // LVR bars grow when they come into view
+  const growBars = () => {
+    const box = $("lvrBody"); if (!box || box.dataset.done) return;
+    if (box.getBoundingClientRect().top < innerHeight * 0.8) { box.dataset.done = 1; box.querySelectorAll(".fill").forEach((f) => (f.style.width = f.dataset.w + "%")); }
+  };
+  addEventListener("scroll", growBars, { passive: true }); addEventListener("load", growBars); growBars();
 
   // ---------------------------------------------------------------- the trading week
   // Widths are hours; the weekend is drawn shorter than it is so the weekdays stay readable.
