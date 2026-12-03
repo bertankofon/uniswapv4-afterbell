@@ -55,7 +55,10 @@
   h1 { font-family: var(--display); font-weight: 600; font-size: clamp(50px, 7.4vw, 104px); line-height: .94; letter-spacing: -.04em; margin: 24px 0 0; max-width: 1050px; }
   h1 span { color: var(--brass); }
   .sub { display: grid; grid-template-columns: minmax(0, 520px) auto; justify-content: space-between; align-items: end; gap: 32px; margin-top: 36px; }
-  .sub p { margin: 0; color: var(--ink-2); font-size: 18px; line-height: 1.55; }
+  .sub p { margin: 0; color: rgba(241, 237, 228, .78); font-size: 19px; line-height: 1.5; }
+  .sub p strong { display: block; color: var(--ink); font-weight: 600; font-size: 22px; letter-spacing: -.01em; margin-bottom: 6px; }
+  .sub p em { font-style: normal; color: var(--brass); font-weight: 600; }
+  .sub p a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--brass); text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
   .sub .cta { display: flex; gap: 10px; }
 
   /* the trading day, as a ribbon with a moving "now" */
@@ -224,7 +227,7 @@
       <div class="status" id="status"><i></i><span id="statusText">Regular hours · 0.30% fee</span></div>
       <h1>Liquidity that keeps <span>market hours.</span></h1>
       <div class="sub">
-        <p>Tokenized stocks trade all night. Their price doesn't. Afterbell is a Uniswap v4 hook that moves its liquidity with the market's clock and cuts LVR, the loss LPs take when arbitrageurs trade against a stale price.</p>
+        <p><strong>Tokenized stocks trade 24/7. Their price doesn't.</strong>A Uniswap v4 hook that follows the market's hours and cuts <a href="#lvr">LVR</a> by <em>94%</em>.</p>
         <div class="cta">
           <a class="btn primary" href="vault.html">Launch app <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
           <a class="btn line" href="docs.html">Read the docs</a>

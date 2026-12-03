@@ -183,7 +183,10 @@
   .complabels span { display: inline-flex; align-items: center; gap: 6px; }
 
   /* ---------- side ---------- */
-  .side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 12px; grid-row: span 2; grid-column: 2; }
+  /* The trade column scrolls on its own: the swap stays in reach while the left side scrolls with the page. */
+  .side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 12px; grid-row: span 2; grid-column: 2;
+    max-height: calc(100vh - 100px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+  .side::-webkit-scrollbar { width: 6px; } .side::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; }
   .side .seg { display: flex; }
   .side .seg button { flex: 1; height: 32px; font-size: 14px; }
   .box { background: var(--card); border-radius: 20px; padding: 20px; }
@@ -355,7 +358,7 @@
   #disclaimer { max-width: 760px; line-height: 1.5; }
   @media (max-width: 1080px) {
     .page { grid-template-columns: minmax(0, 1fr); }
-    .side { position: static; grid-row: auto; grid-column: auto; order: 2; }
+    .side { position: static; grid-row: auto; grid-column: auto; order: 2; max-height: none; overflow: visible; }
     .hero { order: 1; } .main { order: 3; } footer { order: 4; }
     .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
