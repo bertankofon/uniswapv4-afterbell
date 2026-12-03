@@ -84,6 +84,10 @@ contract DemoDeploy is DeployAfterbell {
         demo.shares = address(d.hook.shares());
         demo.lens = address(d.lens);
 
+        // On a public testnet nobody publishes reports between visits, so the demo pool would read as halted ten minutes
+        // after deploy. There the venue allows week-old reports instead (and a longer silence before a reopen).
+        if (block.chainid != 31337) d.hook.setTiming(30 minutes, 7 days, 100, 8 days);
+
         demo.curator = _curate(d.hook, venue);
         demo.router = _seedVault(d.hook, IPoolManager(manager), stock, usd, venue);
 
