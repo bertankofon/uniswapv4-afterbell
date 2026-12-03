@@ -537,6 +537,7 @@ const RPC = params.get("rpc") || (LOCAL_HOST ? "http://127.0.0.1:8545" : "https:
 // anvil's first default account: a public test key, only ever used against a local chain
 const ANVIL_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const LOCAL = 31337;
+const EXPLORERS = { 1301: "https://sepolia.uniscan.xyz", 84532: "https://sepolia.basescan.org", 11155111: "https://sepolia.etherscan.io", 421614: "https://sepolia.arbiscan.io" };
 const CHAIN_NAMES = { 31337: "Anvil", 1301: "Unichain Sepolia", 84532: "Base Sepolia", 11155111: "Sepolia", 421614: "Arbitrum Sepolia" };
 
 const SESSIONS = [
@@ -624,7 +625,8 @@ const MIN_SQRT = 4295128739n + 1n;
 const MAX_SQRT = 1461446703485210103287273052203988822378723970342n - 1n;
 
 const $ = (id) => document.getElementById(id);
-const pub = createPublicClient({ transport: http(RPC), pollingInterval: 500 });
+// Reads go out as one batched JSON-RPC request per refresh and are retried, so public RPCs don't rate-limit the page.
+const pub = createPublicClient({ transport: http(RPC, { batch: { batchSize: 64, wait: 20 }, retryCount: 4, retryDelay: 800 }), pollingInterval: 500 });
 const S = {}; // everything read from chain lives here
 let d, key, poolId, stockIs0, chainId, wallet, account, sharesAddr;
 let tok = { stock: {}, usd: {} };
@@ -1223,13 +1225,16 @@ async function refreshLog(seeding = false) {
 }
 
 function renderActivity() {
-  if (!activity.length) { $("activityRows").innerHTML = `<tr><td colspan="4" class="none">No activity yet</td></tr>`; return; }
+  const ex = EXPLORERS[chainId];
+  // Public RPCs only let the app read recent blocks, so on a testnet point to the explorer for the full history.
+  const more = chainId !== LOCAL && ex ? `<tr><td colspan="4" class="none" style="font-size:13px">Showing the last ~15 minutes. <a href="${ex}/address/${d.hook}#events" target="_blank" rel="noopener" style="color:var(--blue)">Full history on the explorer ↗</a></td></tr>` : "";
+  if (!activity.length) { $("activityRows").innerHTML = (more ? "" : `<tr><td colspan="4" class="none">No activity yet</td></tr>`) + more; return; }
   $("activityRows").innerHTML = activity.slice(0, 60).map((x) => {
     const [label, cls] = KIND[x.kind];
     return `<tr class="${x.fresh ? "fresh" : ""}"><td class="muted" style="font-size:13px;white-space:nowrap" title="${chainClock(x.t)}">${stamp(x.t)}</td>
       <td><span class="tag ${cls}">${label}</span></td><td style="font-size:13.5px">${esc(x.text)}</td>
       <td class="hide faint" style="font-size:13px" title="${x.tx}">#${x.block}</td></tr>`;
-  }).join("");
+  }).join("") + more;
   activity.forEach((x) => (x.fresh = false));
 }
 
@@ -1446,7 +1451,7 @@ async function tick() {
 }
 
 init()
-  .then(async () => { await tick(); quoteSoon(0); setInterval(tick, chainId === LOCAL ? 2000 : 6000); })
+  .then(async () => { await tick(); quoteSoon(0); setInterval(tick, chainId === LOCAL ? 2000 : 15000); })
   .catch((e) => {
     $("net").classList.add("bad"); $("netName").textContent = "Not connected";
     $("banner").innerHTML = `${esc(e.shortMessage || e.message)}<br><span style="color:var(--ink-2)">Start anvil and run script/DemoDeploy.s.sol (see the README), or pass <code>?rpc=</code> for another network.</span>`;
