@@ -36,6 +36,7 @@
     color-scheme: light;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { scroll-behavior: smooth; scroll-padding-top: 76px; }
   html, body { margin: 0; }
   body { background: var(--bg); color: var(--ink); font: 450 16px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
@@ -306,6 +307,20 @@
   .cta:disabled { background: var(--card-2); box-shadow: none; }
   .btn.blue { color: var(--blue-ink); }
   .chip.blue { color: var(--blue-ink); }
+  .mkts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 22px; }
+  .mkts a { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 8px; border-radius: 10px; background: var(--card-2); color: var(--ink-2); text-decoration: none; font-size: 14px; border: 1px solid transparent; transition: all .15s; }
+  .mkts a:hover { color: var(--ink); }
+  .mkts a.on { color: var(--ink); border-color: var(--blue); background: var(--blue-soft); }
+  .mkts a svg { width: 24px; height: 24px; border-radius: 50%; }
+  .mkts a .p { font-size: 13px; color: var(--ink-3); }
+  .steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; counter-reset: st; }
+  .steps li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; counter-increment: st; }
+  .steps li b { font-weight: 450; display: flex; align-items: center; gap: 10px; }
+  .steps li b::before { content: counter(st); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--card-2); color: var(--ink-2); flex: none; }
+  .steps li.done b::before { content: "✓"; background: var(--good-soft); color: var(--good); }
+  .steps li.done .btn { opacity: .5; }
+  .steps a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+  #disclaimer { max-width: 760px; line-height: 1.5; }
   @media (max-width: 1080px) {
     .page { grid-template-columns: minmax(0, 1fr); }
     .side { position: static; grid-row: auto; grid-column: auto; order: 2; }
@@ -334,6 +349,7 @@
   <div class="navright">
     <span class="chip" id="net"><span class="dot"></span><span id="netName">Connecting</span></span>
     <span class="chip" id="acct" hidden></span>
+    <button class="chip blue" id="connect" hidden>Connect wallet</button>
     <button class="iconbtn" id="theme" aria-label="Toggle light and dark theme">
       <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
       <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
@@ -345,6 +361,7 @@
   <div class="banner" id="banner"></div>
 
   <header class="hero">
+    <div class="mkts" id="mkts" hidden></div>
     <h1><span id="vaultName">Afterbell</span> <span class="unit" id="pairName"></span> <span class="pill">v4 hook</span></h1>
     <div class="meta">
       <button id="hookTag" title="Copy hook address">
@@ -355,7 +372,7 @@
       <span id="metaCurator">Curator</span>
       <span id="metaPair">–</span>
     </div>
-    <p class="desc">A Uniswap v4 hook that runs a tokenized-stock pool as a curated vault. It reads the market session from the oracle and re-centres and re-prices its liquidity before each trade, so LPs aren't picked off at every gap.</p>
+    <p class="desc" id="desc">Liquidity that follows the market's clock: the hook re-prices this pool from the oracle before every trade.</p>
     <div class="metrics">
       <div class="metric"><div class="k">Oracle price</div><div class="v" id="mOracle">–</div><div class="s" id="mOracleS">&nbsp;</div></div>
       <div class="metric"><div class="k">Pool price</div><div class="v" id="mPool">–</div><div class="s" id="mPoolS">&nbsp;</div></div>
@@ -365,6 +382,15 @@
   </header>
 
   <aside class="side" id="side">
+    <div class="box bordered steps" id="steps" hidden>
+      <div class="lbl" style="margin-bottom:10px"><span>Try it on Unichain Sepolia</span><span class="tag">testnet</span></div>
+      <ol>
+        <li id="st1"><b>Connect a wallet</b><button class="btn small" id="stConnect">Connect</button></li>
+        <li id="st2"><b>Get test ETH for gas</b><a class="btn small" href="https://console.optimism.io/faucet" target="_blank" rel="noopener">Faucet ↗</a></li>
+        <li id="st3"><b>Get test tokens</b><button class="btn small" id="faucet">Get USDC + stock</button></li>
+        <li id="st4"><b>Buy or sell below</b><span class="faint" style="font-size:12px">then see what the hook did</span></li>
+      </ol>
+    </div>
     <div class="seg" role="tablist" aria-label="Direction">
       <button role="tab" aria-selected="true" data-dir="buy">Buy</button>
       <button role="tab" aria-selected="false" data-dir="sell">Sell</button>
@@ -413,7 +439,7 @@
         <div class="who">Keeper <span>Anyone can call</span></div>
         <button class="btn" id="poke" style="width:100%">Poke: rebalance now</button>
       </div>
-      <div class="ctl">
+      <div class="ctl" id="clockCtl">
         <div class="who">Clock <span id="chainTime"></span></div>
         <div class="timebtns">
           <button class="btn" data-skip="900">+15m</button><button class="btn" data-skip="2700">+45m</button>
@@ -517,7 +543,7 @@
     </section>
   </div>
 
-  <footer><span>Afterbell · session-aware liquidity for tokenized stocks on Uniswap v4</span><a href="https://github.com/bertankofon/uniswapv4-afterbell" target="_blank" rel="noopener">Source</a></footer>
+  <footer><span id="disclaimer">Afterbell · session-aware liquidity for tokenized stocks on Uniswap v4</span><a href="https://github.com/bertankofon/uniswapv4-afterbell" target="_blank" rel="noopener">Source</a></footer>
 </div>
 
 <div id="toasts" aria-live="polite"></div>
@@ -525,7 +551,8 @@
 <script type="module">
 import {
   createPublicClient, createWalletClient, http, parseAbi, parseAbiItem, encodeAbiParameters, encodePacked, keccak256,
-  toHex, formatUnits, parseUnits, decodeEventLog, decodeErrorResult, BaseError, ContractFunctionRevertedError
+  toHex, formatUnits, parseUnits, decodeEventLog, decodeErrorResult, BaseError, ContractFunctionRevertedError,
+  custom, getAddress, maxUint256
 } from "https://esm.sh/viem@2.21.55";
 import { privateKeyToAccount } from "https://esm.sh/viem@2.21.55/accounts";
 
@@ -538,6 +565,13 @@ const RPC = params.get("rpc") || (LOCAL_HOST ? "http://127.0.0.1:8545" : "https:
 const ANVIL_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const LOCAL = 31337;
 const EXPLORERS = { 1301: "https://sepolia.uniscan.xyz", 84532: "https://sepolia.basescan.org", 11155111: "https://sepolia.etherscan.io", 421614: "https://sepolia.arbiscan.io" };
+const UNICHAIN_SEPOLIA = {
+  id: 1301, name: "Unichain Sepolia", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://sepolia.unichain.org"] } },
+  blockExplorers: { default: { name: "Uniscan", url: "https://sepolia.uniscan.xyz" } },
+};
+// Ticker badges for the test stocks (colours only, no company logos).
+const BADGE = { TSLA: ["#cc0000", "T"], NVDA: ["#76b900", "N"], AAPL: ["#555", "A"], AMZN: ["#ff9900", "a"] };
 const CHAIN_NAMES = { 31337: "Anvil", 1301: "Unichain Sepolia", 84532: "Base Sepolia", 11155111: "Sepolia", 421614: "Arbitrum Sepolia" };
 
 const SESSIONS = [
@@ -593,6 +627,8 @@ const swapEvent = parseAbiItem("event Swap(bytes32 indexed id, address indexed s
 const erc20Abi = parseAbi([
   "function balanceOf(address) view returns (uint256)", "function totalSupply() view returns (uint256)",
   "function symbol() view returns (string)", "function decimals() view returns (uint8)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function approve(address spender, uint256 amount) returns (bool)", "function mint(address to, uint256 amount)",
 ]);
 const lensAbi = parseAbi(["function totalAmounts(address hook) view returns (uint256 total0, uint256 total1)"]);
 const managerAbi = parseAbi(["function extsload(bytes32 slot) view returns (bytes32)"]);
@@ -628,7 +664,8 @@ const $ = (id) => document.getElementById(id);
 // Reads go out as one batched JSON-RPC request per refresh and are retried, so public RPCs don't rate-limit the page.
 const pub = createPublicClient({ transport: http(RPC, { batch: { batchSize: 64, wait: 20 }, retryCount: 4, retryDelay: 800 }), pollingInterval: 500 });
 const S = {}; // everything read from chain lives here
-let d, key, poolId, stockIs0, chainId, wallet, account, sharesAddr;
+let d, key, poolId, stockIs0, chainId, wallet, account, sharesAddr, MARKETS = [];
+const isVenue = () => account && S.venue && account.address.toLowerCase() === S.venue.toLowerCase();
 let tok = { stock: {}, usd: {} };
 let dir = "buy";
 let chartMode = "price";
@@ -687,7 +724,9 @@ function setNum(el, value, fmt, html = false) {
 }
 
 // ------------------------------------------------------------------ icons
-function tokenIcon(isStock, cls = "") {
+function tokenIcon(isStock, cls = "", sym = isStock ? tok.stock.sym : null) {
+  const b = isStock && BADGE[sym];
+  if (b) return `<svg class="${cls}" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="${b[0]}"/><text x="16" y="21.5" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" font-family="Geist, Inter, sans-serif">${b[1]}</text></svg>`;
   if (!isStock) return `<svg class="${cls}" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#2775ca"/><text x="16" y="21.5" text-anchor="middle" font-size="16" font-weight="600" fill="#fff" font-family="Inter, sans-serif">$</text></svg>`;
   return `<svg class="${cls}" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#111"/><circle cx="16" cy="16" r="15.5" fill="none" stroke="rgba(255,255,255,.18)"/><path d="M8 20.5l5-5.5 4 3 7-8" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
@@ -759,7 +798,11 @@ async function init() {
   chainId = await pub.getChainId();
   const res = await fetch(`../deployments/${chainId}.json`, { cache: "no-store" });
   if (!res.ok) throw new Error(`No deployments/${chainId}.json. Run script/DemoDeploy.s.sol first.`);
-  d = await res.json();
+  const all = await res.json();
+  // Multi-market deployments list markets; the local demo is a single market.
+  MARKETS = all.markets ? all.markets.map((m) => ({ ...all, ...m })) : [all];
+  const want = (params.get("m") || "").toUpperCase();
+  d = MARKETS.find((m) => m.symbol === want) || MARKETS[0];
   const k = await read(d.hook, hookAbi, "poolKey");
   key = { currency0: k[0], currency1: k[1], fee: k[2], tickSpacing: k[3], hooks: k[4] };
   stockIs0 = key.currency0.toLowerCase() === d.stock.toLowerCase();
@@ -773,6 +816,7 @@ async function init() {
     read(d.hook, hookAbi, "venue"), read(d.hook, hookAbi, "curator"), read(d.hook, hookAbi, "haltRelay"),
   ]);
   tok = { stock: { sym: ss, dec: Number(sd), addr: d.stock }, usd: { sym: us, dec: Number(ud), addr: d.usd } };
+  S.venue = venue;
   sharesAddr = sh;
   S.maxStaleness = Number(maxStale); S.reopenWindow = Number(reopenWin);
   $("clockHint").textContent = `Reports older than ${Math.round(S.maxStaleness / 60)} min are stale: the hook stops trading until a fresh one arrives.`;
@@ -789,7 +833,9 @@ async function init() {
   $("rOracle").innerHTML = `<span class="faint" style="font-size:13px">v11 format</span>${addr(d.oracle)}`;
 
   $("pairName").textContent = `${tok.stock.sym}/${tok.usd.sym}`;
-  document.title = `Afterbell ${tok.stock.sym}/${tok.usd.sym}`;
+  if (d.name) $("vaultName").textContent = d.name.replace(/ \(test\)$/, "");
+  document.title = `${tok.stock.sym}/${tok.usd.sym} · Afterbell`;
+  renderMarkets();
   $("hookAddr").textContent = short(d.hook);
   $("hookTag").onclick = async () => { try { await navigator.clipboard.writeText(d.hook); toast({ kind: "ok", title: "Hook address copied", body: d.hook, ttl: 2500 }); } catch {} };
   $("netName").textContent = CHAIN_NAMES[chainId] || "Chain " + chainId;
@@ -805,13 +851,77 @@ async function init() {
     $("acct").title = "Anvil test account (venue, curator owner and LP in the demo)";
   } else {
     $("controls").hidden = true;
-    $("acct").hidden = false; $("acct").innerHTML = `<span class="faint">Read-only</span>`;
+    $("clockCtl").hidden = true; // no time travel on a real network
+    $("connect").hidden = false; $("steps").hidden = false;
+    $("disclaimer").textContent = "Testnet demo on Unichain Sepolia. TSLA, NVDA, AAPL and AMZN here are test tokens with no value; they are not issued by, affiliated with or endorsed by Tesla, NVIDIA, Apple or Amazon. Prices are real market data relayed every 10 minutes.";
+    await reconnect();
     const head = await pub.getBlockNumber();
     lastLogBlock = head > 900n ? head - 900n : 0n; // public RPCs cap log ranges (Unichain Sepolia: 1,000 blocks)
   }
   renderStatic();
   // Replay the hook's history so the chart and activity survive a reload.
   for (let i = 0; i < 50; i++) { if (!(await refreshLog(true))) break; }
+}
+
+// Market tabs: one Afterbell pool per stock, each with its live oracle price.
+async function renderMarkets() {
+  if (MARKETS.length < 2) return;
+  const q = new URLSearchParams(location.search);
+  const href = (sym) => { q.set("m", sym); return "?" + q.toString(); };
+  const prices = await Promise.all(MARKETS.map((m) => read(m.oracle, oracleAbi, "latestReport").then((r) => Number(formatUnits(r.mid, 18))).catch(() => null)));
+  $("mkts").innerHTML = MARKETS.map((m, i) => `<a href="${href(m.symbol)}" class="${m === d ? "on" : ""}">${tokenIcon(true, "", m.symbol)}<b style="font-weight:500">${m.symbol}</b><span class="p">${prices[i] ? usd(prices[i]) : ""}</span></a>`).join("");
+  $("mkts").hidden = false;
+}
+
+// ------------------------------------------------------------------ wallet (public networks)
+async function ensureChain() {
+  const hex = "0x" + UNICHAIN_SEPOLIA.id.toString(16);
+  try { await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] }); }
+  catch (e) {
+    if (e.code !== 4902 && e.data?.originalError?.code !== 4902) throw e;
+    await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
+      chainId: hex, chainName: UNICHAIN_SEPOLIA.name, nativeCurrency: UNICHAIN_SEPOLIA.nativeCurrency,
+      rpcUrls: UNICHAIN_SEPOLIA.rpcUrls.default.http, blockExplorerUrls: [UNICHAIN_SEPOLIA.blockExplorers.default.url] }] });
+  }
+}
+function useAccount(addr) {
+  account = { address: getAddress(addr), type: "json-rpc" };
+  wallet = createWalletClient({ account, chain: UNICHAIN_SEPOLIA, transport: custom(window.ethereum) });
+  $("connect").hidden = true;
+  $("acct").hidden = false;
+  $("acct").innerHTML = `${blockie(account.address)}<span class="a">${short(account.address)}</span>`;
+  $("acct").title = isVenue() ? "Connected as the venue: market controls are enabled" : "Connected";
+  $("controls").hidden = !isVenue();
+}
+async function reconnect() { // silently, if the wallet already trusts this site
+  if (!window.ethereum) return;
+  try { const [a] = await window.ethereum.request({ method: "eth_accounts" }); if (a) useAccount(a); } catch {}
+  window.ethereum.on?.("accountsChanged", () => location.reload());
+  window.ethereum.on?.("chainChanged", () => location.reload());
+}
+async function connect() {
+  if (!window.ethereum) { toast({ kind: "err", title: "No wallet found", body: "Install MetaMask (or another browser wallet) to trade on the testnet.", ttl: 6000 }); return; }
+  try {
+    const [a] = await window.ethereum.request({ method: "eth_requestAccounts" });
+    await ensureChain();
+    useAccount(a);
+    toast({ kind: "ok", title: "Wallet connected", body: `${short(account.address)} on Unichain Sepolia`, ttl: 3000 });
+    await tick(); quoteSoon(0);
+  } catch (e) { toast({ kind: "err", title: "Wallet not connected", body: esc(e.shortMessage || e.message || String(e)), ttl: 5000 }); }
+}
+$("connect").onclick = connect;
+$("stConnect").onclick = connect;
+// Test tokens: anyone can mint them on the testnet.
+$("faucet").onclick = async () => {
+  if (!account) return connect();
+  await send(`Minted 10,000 ${tok.usd.sym}`, { address: tok.usd.addr, abi: erc20Abi, functionName: "mint", args: [account.address, parseUnits("10000", tok.usd.dec)] }, null, "Mint", $("faucet"));
+  await send(`Minted 10 ${tok.stock.sym}`, { address: tok.stock.addr, abi: erc20Abi, functionName: "mint", args: [account.address, parseUnits("10", tok.stock.dec)] }, null, "Mint", $("faucet"));
+};
+function renderSteps() {
+  if (chainId === LOCAL) return;
+  $("st1").classList.toggle("done", !!account);
+  $("st2").classList.toggle("done", !!account && S.myEth > 0);
+  $("st3").classList.toggle("done", !!account && (S.myUsd > 0 || S.myStock > 0));
 }
 
 function renderStatic() {
@@ -840,6 +950,7 @@ async function refresh() {
   const sessionParams = rest.slice(0, 6), supply = rest[6];
   const [myShares, myStock, myUsd] = account ? rest.slice(7) : [0n, 0n, 0n];
   const [liqBase, liqLimit] = await Promise.all([positionLiquidity(base[0], base[1], 0n), positionLiquidity(limit[0], limit[1], 1n)]);
+  S.myEth = account && chainId !== LOCAL ? Number(formatUnits(await pub.getBalance({ address: account.address }), 18)) : 1;
 
   const prevSession = S.session;
   Object.assign(S, {
@@ -858,6 +969,7 @@ async function refresh() {
   running.oracle = S.oracle; running.pool = S.pool; running.session = S.session;
   pushPoint(S.now, null);
   render();
+  renderSteps();
   if (prevSession !== undefined && prevSession !== S.session) ringBell();
 }
 
@@ -1287,12 +1399,9 @@ async function quote() {
     $("outUsd").innerHTML = "&nbsp;"; $("rate").textContent = "–";
     btn.disabled = true; btn.textContent = "Enter an amount"; lastQuote = null; return;
   }
-  if (!account) {
-    btn.disabled = true; btn.textContent = "Read-only network";
-    note.hidden = false; note.innerHTML = `${ICON.info}<span>This is the live Unichain Sepolia deployment, shown read-only. To trade and drive the market, run the app locally (see <a href="docs.html#demo" style="color:inherit;text-decoration:underline">Using the demo</a>).</span>`;
-  }
+
   try {
-    const { result } = await pub.simulateContract({ ...swapReq(amountIn), abi: [...routerAbi, ...errorsAbi], account: account?.address ?? d.hook });
+    const { result } = await pub.simulateContract({ ...swapReq(amountIn), abi: [...routerAbi, ...errorsAbi], account: S.venue || account?.address });
     if (seq !== quoteSeq) return;
     const a0 = BigInt.asIntN(128, result >> 128n), a1 = BigInt.asIntN(128, result);
     const outRaw = (dir === "buy") === stockIs0 ? a0 : a1;
@@ -1307,7 +1416,11 @@ async function quote() {
     const vs = S.oracle ? execPrice / S.oracle - 1 : null;
     const worse = vs != null && (dir === "buy" ? vs : -vs);
     $("dImpact").innerHTML = vs == null ? "—" : `<span style="color:${worse > 0.01 ? "var(--warn)" : "inherit"}">${vs > 0 ? "+" : ""}${pct(vs)}</span>`;
-    if (account) { btn.disabled = false; btn.textContent = dir === "buy" ? `Buy ${tok.stock.sym}` : `Sell ${tok.stock.sym}`; }
+    const have = dir === "buy" ? S.myUsd : S.myStock;
+    btn.disabled = false;
+    if (!account) btn.textContent = "Connect wallet to trade";
+    else if (have < i) btn.textContent = `Get test ${inTok().sym} first`;
+    else btn.textContent = dir === "buy" ? `Buy ${tok.stock.sym}` : `Sell ${tok.stock.sym}`;
     if (S.oracle && Math.abs(S.pool / S.oracle - 1) > 0.005 && S.session !== 4) {
       note.hidden = false;
       note.innerHTML = `${ICON.info}<span>The pool is ${pct(Math.abs(S.pool / S.oracle - 1))} off the oracle. If that's past the session's drift limit, the hook re-centres before this trade, and the quote already includes it.</span>`;
@@ -1318,8 +1431,8 @@ async function quote() {
     out.textContent = "–"; out.classList.add("dim"); out.classList.remove("loading");
     $("outUsd").innerHTML = "&nbsp;"; $("rate").textContent = "No quote"; $("dImpact").textContent = "—";
     btn.disabled = true;
-    if (account) { btn.classList.add("bad"); btn.textContent = reason(e); } else { btn.textContent = "Read-only network"; note.hidden = false; }
-    if (S.session === 4) { note.hidden = false; note.innerHTML = `${ICON.info}<span>${S.halted ? "The halt relay has paused trading. LPs can still withdraw. On resume the pool reopens with a wide range and a surge fee." : "No fresh price: the oracle's last report is over 10 minutes old, so the hook pauses trading rather than quote a stale price."}${S.halted || !account ? "" : `<br><button class="btn small" id="freshReport" style="margin-top:8px">Publish a fresh report at ${usd(S.report.mid || S.pool)}</button>`}</span>`;
+    btn.classList.add("bad"); btn.textContent = reason(e);
+    if (S.session === 4) { note.hidden = false; note.innerHTML = `${ICON.info}<span>${S.halted ? "The halt relay has paused trading. LPs can still withdraw. On resume the pool reopens with a wide range and a surge fee." : "No fresh price: the oracle's last report is over 10 minutes old, so the hook pauses trading rather than quote a stale price."}${S.halted || !(chainId === LOCAL || isVenue()) ? "" : `<br><button class="btn small" id="freshReport" style="margin-top:8px">Publish a fresh report at ${usd(S.report.mid || S.pool)}</button>`}</span>`;
       const fr = $("freshReport");
       if (fr) fr.onclick = () => send(`Published a fresh report at ${usd(S.report.mid || S.pool)}`, { address: d.oracle, abi: oracleAbi, functionName: "push", args: [S.report.status || 2, BigInt(Math.round((S.report.mid || S.pool) * 100)) * 10n ** 16n, 10n] }, () => "Trading can resume", "Publish", fr);
     }
@@ -1344,9 +1457,17 @@ document.querySelectorAll("[data-dir]").forEach((b) => (b.onclick = () => setDir
 $("flip").onclick = () => setDir(dir === "buy" ? "sell" : "buy");
 
 $("swapBtn").onclick = async () => {
+  if (!account) return connect();
   const amountIn = parseIn();
   if (!amountIn || !lastQuote) return;
   const q = lastQuote;
+  if ((dir === "buy" ? S.myUsd : S.myStock) < q.i) return $("faucet").onclick();
+  if (chainId !== LOCAL) {
+    // The router pulls the input token: approve it once.
+    const allowed = await read(inTok().addr, erc20Abi, "allowance", [account.address, d.router]);
+    if (allowed < amountIn) await send(`Approved ${inTok().sym}`, { address: inTok().addr, abi: erc20Abi, functionName: "approve", args: [d.router, maxUint256] }, null, "Approve", $("swapBtn"));
+    if (await read(inTok().addr, erc20Abi, "allowance", [account.address, d.router]) < amountIn) return;
+  }
   const what = dir === "buy" ? `Bought ${amt(q.o)} ${tok.stock.sym}` : `Sold ${amt(q.i)} ${tok.stock.sym}`;
   await send(what, swapReq(amountIn), () => dir === "buy"
     ? `Paid ${usd(q.i)} at ${usd(q.execPrice)} · fee ${feePct(S.fee)}`
@@ -1362,7 +1483,7 @@ async function send(label, req, done, failLabel = label, btn = null) {
   const t = toast({ title: failLabel, body: "Waiting for confirmation" });
   try {
     await pub.simulateContract({ ...req, abi: [...req.abi, ...errorsAbi], account });
-    const hash = await wallet.writeContract({ ...req, chain: null, gas: 3_000_000n });
+    const hash = chainId === LOCAL ? await wallet.writeContract({ ...req, chain: null, gas: 3_000_000n }) : await wallet.writeContract({ ...req, chain: UNICHAIN_SEPOLIA });
     const rc = await pub.waitForTransactionReceipt({ hash });
     if (rc.status !== "success") {
       // It passed simulation but reverted on-chain (the block moved on, e.g. the report went stale): replay it for the reason.
