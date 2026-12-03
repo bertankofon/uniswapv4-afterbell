@@ -204,6 +204,9 @@ python3 -m http.server 8090              # then open http://localhost:8090/app/
 - **Swap.** A buy/sell card on the right with a live quote as you type; if the trade would make the hook re-centre
   first, the quote already includes that.
 
+`app/docs.html` explains how the system works in plain language, in the same design; the **Docs** link in the
+dashboard opens it.
+
 After each transaction a notification lists what the hook did inside it, for example the free price move and the
 re-centring that a normal pool would not show.
 
