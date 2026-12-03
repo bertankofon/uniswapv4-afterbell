@@ -88,6 +88,9 @@ contract MarketsDeploy is DeployAfterbell {
         MockERC20 stock = new MockERC20(name, symbol, 18);
         m.stock = address(stock);
         MockMarketOracle oracle = new MockMarketOracle();
+        // Reports stay usable for a day, matching the hook's staleness window: a stalled relayer should not halt the
+        // pool after an hour (Data Streams reports carry their own expiry; this mock's default is one hour).
+        oracle.setValidFor(1 days);
         oracle.push(MarketStatus.REGULAR, price, 10);
         m.oracle = address(oracle);
         _last = deploy(
