@@ -7,7 +7,7 @@
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Bricolage+Grotesque:opsz,wght@12..96,400..700&display=swap" rel="stylesheet">
 <script>
   // same theme as the vault page, set before paint
   document.documentElement.classList.add("js");
@@ -185,7 +185,7 @@
     --good: #7fd6a6; --good-soft: rgba(127, 214, 166, .12); --bad: #f07a7a; --bad-soft: rgba(240, 122, 122, .12);
     --warn: #e9a95a; --warn-soft: rgba(233, 169, 90, .12);
     --s0: #7fd6a6; --s1: #e2a35a; --s2: #8f9cff; --s3: #9a9ca6; --s4: #f07a7a; --s5: #c3a6ff;
-    --serif: "Instrument Serif", ui-serif, Georgia, serif;
+    --serif: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   }
   :root[data-theme="light"] {
     --bg: #f6f3ec; --nav: rgba(246, 243, 236, .85);
@@ -202,11 +202,11 @@
   :root[data-theme="dark"] body { background-image: radial-gradient(900px 600px at 85% -10%, rgba(70, 86, 160, .16), transparent 60%); background-attachment: fixed; }
   .brand img { width: 22px; height: 22px; transform-origin: 50% 10%; }
   .brand img.ring { animation: ring 1s ease-in-out; }
-  .hero h1 { font-family: var(--serif); font-weight: 400; font-size: 72px; letter-spacing: -.02em; }
-  .hero h1 span { font-style: italic; color: var(--blue); }
-  h2 { font-family: var(--serif); font-weight: 400; font-size: 36px; letter-spacing: -.01em; }
-  .metric .v { font-family: var(--serif); font-size: 46px; }
-  .btn { color: var(--blue-ink); border-radius: 999px; padding: 0 16px; background: linear-gradient(180deg, #f6dcaa, var(--blue)); }
+  .hero h1 { font-family: var(--serif); font-weight: 600; font-size: 64px; letter-spacing: -.04em; }
+  .hero h1 span { color: var(--blue); }
+  h2 { font-family: var(--serif); font-weight: 600; font-size: 30px; letter-spacing: -.035em; }
+  .metric .v { font-family: var(--serif); font-weight: 600; font-size: 42px; letter-spacing: -.04em; }
+  .btn { color: var(--blue-ink); border-radius: 8px; padding: 0 16px; background: var(--blue); }
   :root[data-theme="light"] .btn { background: var(--blue); }
   .toc a.on { color: var(--blue); }
   a { color: var(--blue); }

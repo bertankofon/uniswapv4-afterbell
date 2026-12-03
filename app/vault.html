@@ -7,7 +7,7 @@
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Bricolage+Grotesque:opsz,wght@12..96,400..700&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #090909; --nav: rgba(9, 9, 9, .85);
@@ -277,7 +277,7 @@
     --good: #7fd6a6; --good-soft: rgba(127, 214, 166, .12); --bad: #f07a7a; --bad-soft: rgba(240, 122, 122, .12);
     --warn: #e9a95a; --warn-soft: rgba(233, 169, 90, .12);
     --s0: #7fd6a6; --s1: #e2a35a; --s2: #8f9cff; --s3: #9a9ca6; --s4: #f07a7a; --s5: #c3a6ff;
-    --serif: "Instrument Serif", ui-serif, Georgia, serif;
+    --serif: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   }
   :root[data-theme="light"] {
     --bg: #f6f3ec; --nav: rgba(246, 243, 236, .85);
@@ -295,13 +295,13 @@
   a.brand { color: var(--ink); text-decoration: none; }
   .brand img { width: 22px; height: 22px; transform-origin: 50% 10%; }
   .brand img.ring { animation: ring 1s ease-in-out; }
-  .hero h1 { font-family: var(--serif); font-weight: 400; font-size: 68px; letter-spacing: -.02em; }
-  .hero h1 .unit { font-style: italic; color: var(--blue); }
+  .hero h1 { font-family: var(--serif); font-weight: 600; font-size: 60px; letter-spacing: -.04em; }
+  .hero h1 .unit { color: var(--blue); font-weight: 600; }
   .pill { font-family: Geist, sans-serif; }
-  .metric .v, .big { font-family: var(--serif); font-weight: 400; font-size: 44px; letter-spacing: -.01em; }
-  .sec > h2 { font-family: var(--serif); font-size: 34px; letter-spacing: -.01em; }
+  .metric .v, .big { font-family: var(--serif); font-weight: 500; font-size: 38px; letter-spacing: -.035em; }
+  .sec > h2 { font-family: var(--serif); font-weight: 600; font-size: 28px; letter-spacing: -.03em; }
   .tvl { font-family: var(--serif); }
-  .cta { background: linear-gradient(180deg, #f6dcaa, var(--blue)); color: var(--blue-ink); border-radius: 999px; font-weight: 500; box-shadow: 0 8px 28px -10px rgba(226, 179, 102, .6); }
+  .cta { background: var(--blue); color: var(--blue-ink); border-radius: 8px; font-weight: 500; }
   :root[data-theme="light"] .cta { background: var(--blue); box-shadow: none; }
   .cta:disabled { background: var(--card-2); box-shadow: none; }
   .btn.blue { color: var(--blue-ink); }

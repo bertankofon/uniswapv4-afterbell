@@ -8,277 +8,251 @@
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --night: #06080f; --night-2: #0b0f1c; --ink: #f3efe6; --ink-2: rgba(243, 239, 230, .62); --ink-3: rgba(243, 239, 230, .36);
-    --line: rgba(243, 239, 230, .08); --line-2: rgba(243, 239, 230, .14); --glass: rgba(243, 239, 230, .04);
-    --brass: #e2b366; --brass-hi: #f6dcaa; --brass-lo: #b9822f; --moon: #c9d3ff;
-    --bad: #f07a7a; --good: #7fd6a6;
-    --serif: "Instrument Serif", ui-serif, Georgia, serif;
-    --sans: Geist, ui-sans-serif, system-ui, sans-serif;
-    --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+    --bg: #07090f; --bg-2: #0c0f18; --ink: #f1ede4; --ink-2: rgba(241, 237, 228, .62); --ink-3: rgba(241, 237, 228, .36);
+    --line: rgba(241, 237, 228, .09); --line-2: rgba(241, 237, 228, .16);
+    --brass: #e0b062; --brass-soft: rgba(224, 176, 98, .12); --brass-ink: #1a1307;
+    --s-pre: #d99a52; --s-reg: #79cf9d; --s-post: #d99a52; --s-night: #8592f0; --s-wknd: #8d909a; --s-halt: #ec7370; --s-reopen: #b79cf5;
+    --bad: #ec7370; --good: #79cf9d;
+    --display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+    --sans: Inter, ui-sans-serif, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   html, body { margin: 0; }
-  body {
-    background: var(--night); color: var(--ink); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden;
-    background-image:
-      radial-gradient(900px 600px at 78% 8%, rgba(70, 86, 160, .22), transparent 60%),
-      radial-gradient(700px 500px at 72% 30%, rgba(226, 179, 102, .07), transparent 60%),
-      radial-gradient(800px 600px at 0% 100%, rgba(70, 86, 160, .10), transparent 60%);
-    background-attachment: fixed;
-  }
+  body { background: var(--bg); color: var(--ink); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
   a { color: inherit; text-decoration: none; }
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
-  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--brass); }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 40px; }
+  .mono { font-family: var(--mono); font-size: 12px; letter-spacing: .02em; }
+  .label { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
 
-  /* sky: a few quiet stars */
-  .stars { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-  .stars i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: var(--ink); opacity: .25; animation: twinkle 6s ease-in-out infinite; }
-  @keyframes twinkle { 50% { opacity: .06; } }
-
-  /* nav */
-  .nav { position: sticky; top: 16px; z-index: 20; margin: 16px auto 0; max-width: 1120px; padding: 0 32px; }
-  .nav-in { display: flex; align-items: center; gap: 20px; height: 54px; padding: 0 8px 0 18px; border-radius: 999px; background: rgba(11, 15, 28, .62); border: 1px solid var(--line); backdrop-filter: blur(14px); }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 15px; letter-spacing: -.01em; }
-  .logo img { width: 22px; height: 22px; }
-  .nav .links { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 14px; color: var(--ink-2); }
-  .nav .links a:not(.pill) { padding: 8px 12px; border-radius: 999px; transition: color .2s; }
-  .nav .links a:not(.pill):hover { color: var(--ink); }
-  .pill { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 500; transition: transform .2s, box-shadow .3s, background .2s; white-space: nowrap; }
-  .pill.solid { background: linear-gradient(180deg, var(--brass-hi), var(--brass)); color: #1b1408; box-shadow: 0 6px 30px -8px rgba(226, 179, 102, .55), inset 0 1px 0 rgba(255, 255, 255, .4); }
-  .pill.solid:hover { transform: translateY(-1px); box-shadow: 0 10px 36px -8px rgba(226, 179, 102, .7), inset 0 1px 0 rgba(255, 255, 255, .4); }
-  .pill.ghost { border: 1px solid var(--line-2); color: var(--ink); background: var(--glass); }
-  .pill.ghost:hover { background: rgba(243, 239, 230, .08); }
-  .pill svg { width: 14px; height: 14px; }
+  /* top bar */
+  header.top { position: sticky; top: 0; z-index: 20; background: rgba(7, 9, 15, .86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header.top .wrap { height: 64px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 18px; letter-spacing: -.02em; }
+  .brand img { width: 22px; height: 22px; }
+  .menu { display: flex; gap: 28px; font-size: 14px; color: var(--ink-2); }
+  .menu a:hover { color: var(--ink); }
+  .top .right { justify-self: end; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; height: 42px; padding: 0 18px; border-radius: 8px; font-size: 14px; font-weight: 500; transition: background .2s, border-color .2s, transform .2s; white-space: nowrap; }
+  .btn.primary { background: var(--brass); color: var(--brass-ink); }
+  .btn.primary:hover { background: #ecc078; }
+  .btn.line { border: 1px solid var(--line-2); color: var(--ink); }
+  .btn.line:hover { border-color: var(--ink-3); }
+  .btn svg { width: 14px; height: 14px; transition: transform .2s; }
+  .btn:hover svg { transform: translateX(2px); }
 
   /* hero */
-  .hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); align-items: center; gap: 24px; min-height: calc(100vh - 86px); padding: 40px 0 80px; }
-  h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(50px, 6vw, 86px); line-height: 1; letter-spacing: -.02em; margin: 22px 0 0; }
-  h1 em { font-style: italic; background: linear-gradient(95deg, var(--brass-hi) 10%, var(--brass) 45%, var(--moon) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .06em; }
-  .lead { max-width: 440px; color: var(--ink-2); font-size: 17px; margin: 26px 0 0; }
-  .cta { display: flex; gap: 10px; margin-top: 34px; flex-wrap: wrap; }
-  .bellart { position: relative; aspect-ratio: 1; width: 100%; max-width: 460px; justify-self: end; }
-  .bellart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .ring { fill: none; stroke: var(--brass); transform-origin: 200px 196px; animation: wave 6s cubic-bezier(.2, .6, .3, 1) infinite; opacity: 0; }
-  .ring:nth-of-type(2) { animation-delay: 2s; } .ring:nth-of-type(3) { animation-delay: 4s; }
-  @keyframes wave { 0% { transform: scale(.55); opacity: 0; } 12% { opacity: .55; } 100% { transform: scale(1.5); opacity: 0; } }
-  .swing { transform-origin: 200px 112px; animation: swing 6s ease-in-out infinite; }
-  @keyframes swing { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(5deg); } 82% { transform: rotate(-4deg); } 88% { transform: rotate(2.5deg); } 94% { transform: rotate(-1deg); } }
-  .clap { transform-origin: 200px 200px; animation: clap 6s ease-in-out infinite; }
-  @keyframes clap { 0%, 70%, 100% { transform: translateX(0); } 76% { transform: translateX(-5px); } 82% { transform: translateX(4px); } 88% { transform: translateX(-2px); } }
+  .hero { padding: 64px 0 0; }
+  .status { display: inline-flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 12px; color: var(--ink-2); padding: 6px 12px 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
+  .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--sc, var(--s-reg)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sc, var(--s-reg)) 22%, transparent); transition: background .4s, box-shadow .4s; }
+  h1 { font-family: var(--display); font-weight: 600; font-size: clamp(50px, 7.4vw, 104px); line-height: .94; letter-spacing: -.04em; margin: 24px 0 0; max-width: 1050px; }
+  h1 span { color: var(--brass); }
+  .sub { display: grid; grid-template-columns: minmax(0, 520px) auto; justify-content: space-between; align-items: end; gap: 32px; margin-top: 36px; }
+  .sub p { margin: 0; color: var(--ink-2); font-size: 18px; line-height: 1.55; }
+  .sub .cta { display: flex; gap: 10px; }
 
-  /* sections */
-  section.block { padding: 120px 0; border-top: 1px solid var(--line); }
-  .head { max-width: 620px; }
-  h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(40px, 5vw, 60px); line-height: 1.02; letter-spacing: -.015em; margin: 16px 0 0; }
-  h2 em { font-style: italic; color: var(--brass); }
-  .head p { color: var(--ink-2); margin: 18px 0 0; font-size: 17px; max-width: 520px; }
-  .panel { margin-top: 48px; border: 1px solid var(--line); border-radius: 24px; background: linear-gradient(180deg, rgba(243, 239, 230, .035), rgba(243, 239, 230, .015)); padding: 36px; }
+  /* the trading day, as a ribbon with a moving "now" */
+  .day { margin-top: 56px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 28px 0 30px; }
+  .dayhead { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 18px; }
+  .ribbon { position: relative; display: flex; gap: 3px; height: 10px; }
+  .ribbon div { border-radius: 2px; opacity: .3; transition: opacity .4s; }
+  .ribbon div.on { opacity: 1; }
+  .ticks { display: flex; gap: 3px; margin-top: 10px; }
+  .ticks span { font-family: var(--mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; transition: color .4s; }
+  .ticks span.on { color: var(--ink); }
+  .needle { position: absolute; top: -8px; bottom: -8px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; box-shadow: 0 0 12px rgba(241, 237, 228, .6); }
+  .readout { display: grid; grid-template-columns: 1fr 140px 140px; gap: 24px; align-items: end; margin-top: 34px; }
+  .readout .k { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+  .readout .v { font-family: var(--display); font-weight: 500; font-size: 34px; letter-spacing: -.03em; line-height: 1.1; margin-top: 4px; }
+  .pool { position: relative; height: 64px; margin-top: 22px; border-radius: 8px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
+  .liq { position: absolute; top: 14px; bottom: 14px; left: 50%; transform: translateX(-50%); border-radius: 4px; background: repeating-linear-gradient(90deg, rgba(224, 176, 98, .55) 0 6px, rgba(224, 176, 98, .3) 6px 8px);
+    transition: width 1s cubic-bezier(.3, .8, .3, 1), opacity .5s; }
+  .mid { position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--ink-2); }
+  .mid span { position: absolute; top: 6px; left: 8px; font-family: var(--mono); font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+  .poolscale { display: flex; justify-content: space-between; margin-top: 8px; }
 
-  /* the clock: drag through the week */
-  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-  .days button { padding: 12px 6px 11px; border-radius: 12px; font-size: 13px; color: var(--ink-2); border: 1px solid transparent; transition: all .25s; text-align: center; }
-  .days button i { display: block; width: 6px; height: 6px; border-radius: 50%; margin: 0 auto 8px; background: var(--sc); opacity: .5; transition: opacity .25s, box-shadow .25s; }
-  .days button:hover { color: var(--ink); }
-  .days button[aria-pressed="true"] { color: var(--ink); background: var(--glass); border-color: var(--line-2); }
-  .days button[aria-pressed="true"] i { opacity: 1; box-shadow: 0 0 12px var(--sc); }
-  .readout { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 24px; margin: 44px 0 30px; align-items: end; }
-  .readout .k { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
-  .readout .v { font-family: var(--serif); font-size: 46px; line-height: 1.05; margin-top: 6px; transition: color .4s; }
-  .readout .v.name { font-style: italic; }
-  .readout .note { color: var(--ink-2); font-size: 14px; margin-top: 6px; min-height: 22px; }
-  .track { position: relative; height: 92px; border-radius: 16px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); overflow: hidden; }
-  .liq { position: absolute; top: 18px; bottom: 18px; left: 50%; border-radius: 10px; transform: translateX(-50%); background: linear-gradient(180deg, rgba(226, 179, 102, .5), rgba(226, 179, 102, .16)); border-top: 2px solid var(--brass);
-    transition: width .9s cubic-bezier(.3, .8, .3, 1), opacity .6s, background .6s; }
-  .price { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; border-left: 1.5px dashed var(--ink-2); }
-  .price span { position: absolute; top: 8px; left: 8px; font-family: var(--mono); font-size: 11px; color: var(--ink-2); white-space: nowrap; }
-  .scale { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 10px; }
-  .halted .liq { opacity: 0; }
+  /* rows: label on the left, content on the right */
+  .row { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; padding: 96px 0; border-bottom: 1px solid var(--line); }
+  .row .side .n { font-family: var(--mono); font-size: 12px; color: var(--brass); }
+  .row .side h2 { font-family: var(--display); font-weight: 600; font-size: 34px; letter-spacing: -.035em; line-height: 1.05; margin: 12px 0 0; }
+  .row .side p { color: var(--ink-2); font-size: 15px; margin: 14px 0 0; }
+  .row .side .sticky { position: sticky; top: 104px; }
 
-  /* the jump */
-  .simtop { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 26px; }
-  .simstep { color: var(--ink-2); font-size: 15px; min-height: 24px; }
-  .replay { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line-2); transition: color .2s, background .2s; }
-  .replay:hover { color: var(--ink); background: var(--glass); }
-  .replay svg { width: 11px; height: 11px; }
-  .lane + .lane { margin-top: 26px; }
-  .lanehead { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 10px; font-size: 14px; }
+  /* jump simulation */
+  .sim { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); padding: 26px; }
+  .simtop { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 22px; }
+  .simstep { font-size: 15px; min-height: 24px; }
+  .replay { font-family: var(--mono); font-size: 12px; color: var(--ink-2); display: inline-flex; gap: 8px; align-items: center; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 6px; }
+  .replay:hover { color: var(--ink); }
+  .replay svg { width: 10px; height: 10px; }
+  .lane + .lane { margin-top: 22px; }
+  .lanehead { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; font-size: 14px; }
   .lanehead b { font-weight: 500; }
-  .cap { color: var(--ink-2); transition: color .4s; text-align: right; }
+  .cap { color: var(--ink-2); text-align: right; transition: color .4s; }
   .cap.bad { color: var(--bad); } .cap.good { color: var(--good); }
-  .lanetrack { position: relative; height: 72px; border-radius: 14px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); overflow: hidden; }
+  .lanetrack { position: relative; height: 64px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
   .lanetrack svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .mk { position: absolute; top: 0; bottom: 0; width: 0; }
   .mk::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; border-left: 2px solid var(--brass); }
-  .mk.o::before { border-left: 1.5px dashed var(--ink-2); }
+  .mk.o::before { border-left: 1px dashed var(--ink-2); }
   .mk span { position: absolute; left: 8px; font-family: var(--mono); font-size: 11px; white-space: nowrap; color: var(--ink-2); }
-  .mk.o span { top: 7px; } .mk.p span { bottom: 7px; color: var(--brass); }
+  .mk.o span { top: 6px; } .mk.p span { bottom: 6px; color: var(--brass); }
   .mk.flip span { left: auto; right: 8px; }
-  .bar { height: 2px; border-radius: 2px; background: var(--line); margin-top: 26px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0; background: var(--brass); transition: width .4s; }
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 22px; }
+  .steps div { font-family: var(--mono); font-size: 11px; color: var(--ink-3); padding-top: 10px; border-top: 2px solid var(--line); transition: color .3s, border-color .3s; }
+  .steps div.on { color: var(--ink); border-color: var(--brass); }
 
-  /* proof */
-  .proof { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 56px; border-top: 1px solid var(--line); }
-  .proof > div { padding: 28px 28px 0 0; }
-  .proof > div + div { padding-left: 28px; border-left: 1px solid var(--line); }
-  .proof .n { font-family: var(--serif); font-size: 64px; line-height: 1; letter-spacing: -.02em; }
-  .proof .n span { color: var(--ink-3); }
-  .proof p { color: var(--ink-2); font-size: 15px; margin: 12px 0 0; max-width: 260px; }
+  /* numbers */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: 1px solid var(--line); }
+  .stats > div { padding: 26px 24px 0 0; }
+  .stats > div + div { padding-left: 24px; border-left: 1px solid var(--line); }
+  .stats .n { font-family: var(--display); font-weight: 600; font-size: 64px; letter-spacing: -.05em; line-height: 1; }
+  .stats .n small { font-size: 28px; color: var(--ink-3); letter-spacing: -.02em; font-weight: 500; }
+  .stats p { color: var(--ink-2); font-size: 15px; margin: 12px 0 0; }
+
+  /* who it's for */
+  .who { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .who > div { border: 1px solid var(--line); border-radius: 10px; padding: 24px; background: var(--bg-2); }
+  .who h3 { font-family: var(--display); font-weight: 600; font-size: 20px; letter-spacing: -.02em; margin: 0; }
+  .who p { color: var(--ink-2); font-size: 15px; margin: 10px 0 0; }
 
   /* end */
-  .end { text-align: center; padding: 140px 0 120px; border-top: 1px solid var(--line); }
-  .end img { width: 44px; height: 44px; opacity: .9; }
-  .end h2 { margin-top: 22px; }
-  .end p { color: var(--ink-2); margin: 16px auto 0; max-width: 460px; }
-  .end .cta { justify-content: center; }
-  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; }
-  footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--ink-3); }
-  footer .logo { color: var(--ink-2); font-size: 14px; }
-  footer .logo img { width: 18px; height: 18px; }
-  footer nav { display: flex; gap: 18px; } footer nav a:hover { color: var(--ink); }
+  .end { padding: 96px 0; }
+  .endbox { display: grid; grid-template-columns: auto 1fr auto; gap: 28px; align-items: center; border: 1px solid var(--line-2); border-radius: 12px; padding: 36px 40px;
+    background: linear-gradient(90deg, rgba(224, 176, 98, .08), transparent 60%); }
+  .endbox img { width: 48px; height: 48px; }
+  .endbox h2 { font-family: var(--display); font-weight: 600; font-size: 32px; letter-spacing: -.035em; margin: 0; line-height: 1.1; }
+  .endbox p { color: var(--ink-2); margin: 6px 0 0; font-size: 15px; }
+  .endbox .cta { display: flex; gap: 10px; }
+  footer { border-top: 1px solid var(--line); }
+  footer .wrap { height: 72px; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 13px; color: var(--ink-3); }
+  footer nav { display: flex; gap: 20px; } footer a:hover { color: var(--ink); }
 
-  /* entrance */
-  .rise { opacity: 0; transform: translateY(14px); transition: opacity .9s ease, transform .9s cubic-bezier(.2, .8, .2, 1); }
-  .rise.in { opacity: 1; transform: none; }
+  .fade { opacity: 0; transform: translateY(10px); transition: opacity .7s ease, transform .7s ease; }
+  .fade.in { opacity: 1; transform: none; }
 
-  @media (max-width: 900px) {
-    .hero { grid-template-columns: 1fr; min-height: 0; padding-top: 48px; }
-    .bellart { justify-self: center; max-width: 320px; order: -1; margin-bottom: -10px; }
-    .readout { grid-template-columns: 1fr 1fr; } .readout > div:first-child { grid-column: 1 / -1; }
-    .proof { grid-template-columns: 1fr; } .proof > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); }
-    .proof > div { padding-bottom: 24px; }
+  @media (max-width: 960px) {
+    .row { grid-template-columns: 1fr; gap: 28px; padding: 72px 0; }
+    .row .side .sticky { position: static; }
+    .sub { grid-template-columns: 1fr; }
+    .endbox { grid-template-columns: 1fr; }
   }
   @media (max-width: 640px) {
-    .wrap, .nav { padding: 0 16px; }
-    .nav .links a.hide-sm { display: none; }
-    section.block { padding: 80px 0; }
-    .panel { padding: 22px; border-radius: 20px; }
-    .days { grid-template-columns: repeat(4, 1fr); }
-    .readout .v { font-size: 36px; }
-    .lanehead { flex-direction: column; gap: 2px; } .cap { text-align: left; }
-    .simtop { flex-direction: column; align-items: flex-start; }
+    .wrap { padding: 0 18px; }
+    header.top .wrap { grid-template-columns: 1fr auto; }
+    .menu { display: none; }
+    .hero { padding-top: 56px; }
+    .day { margin-top: 48px; }
+    .ticks span { font-size: 10px; } .ticks .tm { display: none; }
+    .readout { grid-template-columns: 1fr 1fr; } .readout > div:first-child { grid-column: 1 / -1; }
+    .stats, .who { grid-template-columns: 1fr; }
+    .stats > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); margin-top: 24px; }
+    .steps div { font-size: 9.5px; }
+    .lanehead { flex-direction: column; gap: 0; } .cap { text-align: left; }
+    .sub .cta, .endbox .cta { flex-wrap: wrap; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; transition: none !important; }
-    .rise { opacity: 1; transform: none; } html { scroll-behavior: auto; }
-  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .fade { opacity: 1; transform: none; } }
 </style>
 </head>
 <body>
-<div class="stars" id="stars" aria-hidden="true"></div>
-
-<header class="nav">
-  <div class="nav-in">
-    <a class="logo" href="index.html"><img src="logo.svg" alt="">Afterbell</a>
-    <div class="links">
-      <a href="docs.html" class="hide-sm">Docs</a>
-      <a href="https://github.com/bertankofon/uniswapv4-afterbell" target="_blank" rel="noopener" class="hide-sm">GitHub</a>
-      <a class="pill solid" href="vault.html">Open the app</a>
-    </div>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="">Afterbell</a>
+    <nav class="menu"><a href="#jump">How it works</a><a href="docs.html">Docs</a><a href="https://github.com/bertankofon/uniswapv4-afterbell" target="_blank" rel="noopener">GitHub</a></nav>
+    <div class="right"><a class="btn primary" href="vault.html">Launch app</a></div>
   </div>
 </header>
 
 <main>
-  <div class="wrap">
-    <section class="hero">
-      <div>
-        <div class="eyebrow rise">Built on Uniswap v4</div>
-        <h1 class="rise">Liquidity that<br>keeps <em>market hours.</em></h1>
-        <p class="lead rise">Tokenized stocks trade all night. Their price doesn't. Afterbell moves your liquidity with the market's clock, so a price jump stops being a free gift to arbitrageurs.</p>
-        <div class="cta rise">
-          <a class="pill solid" href="vault.html">Open the app
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-          <a class="pill ghost" href="docs.html">How it works</a>
-        </div>
-      </div>
-      <div class="bellart rise" aria-hidden="true">
-        <svg viewBox="0 0 400 400">
-          <defs>
-            <radialGradient id="halo" cx="50%" cy="48%" r="50%"><stop offset="0" stop-color="#e2b366" stop-opacity=".28"/><stop offset=".55" stop-color="#4656a0" stop-opacity=".08"/><stop offset="1" stop-color="#06080f" stop-opacity="0"/></radialGradient>
-            <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe8c2"/><stop offset=".45" stop-color="#e2b366"/><stop offset="1" stop-color="#8f5f1f"/></linearGradient>
-            <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".0"/><stop offset=".5" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-            <mask id="moon"><rect width="400" height="400" fill="#fff"/><circle cx="178" cy="150" r="30" fill="#000"/><circle cx="192" cy="140" r="27" fill="#fff"/></mask>
-          </defs>
-          <circle cx="200" cy="196" r="190" fill="url(#halo)"/>
-          <circle class="ring" cx="200" cy="196" r="150" stroke-width="1"/>
-          <circle class="ring" cx="200" cy="196" r="150" stroke-width="1"/>
-          <circle class="ring" cx="200" cy="196" r="150" stroke-width="1"/>
-          <line x1="200" y1="40" x2="200" y2="92" stroke="rgba(243,239,230,.18)" stroke-width="1.5"/>
-          <g class="swing">
-            <circle cx="200" cy="96" r="7" fill="none" stroke="url(#metal)" stroke-width="3"/>
-            <g class="clap"><line x1="200" y1="230" x2="200" y2="266" stroke="#8f5f1f" stroke-width="3"/><circle cx="200" cy="274" r="11" fill="url(#metal)"/></g>
-            <path mask="url(#moon)" fill="url(#metal)" d="M200 104c-44 0-72 33-72 76v40l-18 28c-4.5 7 .5 15 8.5 15h163c8 0 13-8 8.5-15l-18-28v-40c0-43-28-76-72-76Z"/>
-            <path d="M150 150c4-22 18-36 38-41" stroke="url(#shine)" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>
-            <rect x="112" y="258" width="176" height="5" rx="2.5" fill="#8f5f1f" opacity=".45"/>
-          </g>
-        </svg>
-      </div>
-    </section>
-  </div>
-
-  <section class="block" id="clock">
+  <section class="hero">
     <div class="wrap">
-      <div class="head rise">
-        <div class="eyebrow">The clock</div>
-        <h2>Different hours,<br><em>different prices.</em></h2>
-        <p>The real price is solid during market hours and thin overnight. Afterbell sets the range and fee to match. Pick a moment.</p>
-      </div>
-      <div class="panel rise" id="clockPanel">
-        <div class="days" id="days" role="group" aria-label="Market session"></div>
-        <div class="readout">
-          <div><div class="k">Session</div><div class="v name" id="rName">Regular hours</div><div class="note" id="rNote">&nbsp;</div></div>
-          <div><div class="k">Swap fee</div><div class="v" id="rFee">0.30%</div><div class="note" id="rFeeNote">&nbsp;</div></div>
-          <div><div class="k">Range</div><div class="v" id="rRange">±6.2%</div><div class="note" id="rRangeNote">&nbsp;</div></div>
+      <div class="status" id="status"><i></i><span id="statusText">Regular hours · 0.30% fee</span></div>
+      <h1>Liquidity that keeps <span>market hours.</span></h1>
+      <div class="sub">
+        <p>Tokenized stocks trade all night. Their price doesn't. Afterbell is a Uniswap v4 hook that moves its liquidity with the market's clock, so a price jump stops being a free gift to arbitrageurs.</p>
+        <div class="cta">
+          <a class="btn primary" href="vault.html">Launch app <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn line" href="docs.html">Read the docs</a>
         </div>
-        <div class="track" id="track"><div class="liq" id="liq"></div><div class="price"><span>Oracle $200</span></div></div>
-        <div class="scale"><span>$140</span><span>$170</span><span>$200</span><span>$230</span><span>$260</span></div>
+      </div>
+
+      <div class="day" id="day">
+        <div class="dayhead"><span class="label">One trading week, New York time</span><span class="label" id="clockTime">09:30</span></div>
+        <div class="ribbon" id="ribbon"><span class="needle" id="needle"></span></div>
+        <div class="ticks" id="ticks"></div>
+        <div class="readout">
+          <div><div class="k">The pool right now</div><div class="v" id="rName">Regular hours</div></div>
+          <div><div class="k">Swap fee</div><div class="v" id="rFee">0.30%</div></div>
+          <div><div class="k">Range</div><div class="v" id="rRange">±6.2%</div></div>
+        </div>
+        <div class="pool"><div class="liq" id="liq"></div><div class="mid"><span>Oracle $200</span></div></div>
+        <div class="poolscale"><span class="label">$140</span><span class="label">$200</span><span class="label">$260</span></div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="jump">
-    <div class="wrap">
-      <div class="head rise">
-        <div class="eyebrow">The jump</div>
-        <h2>Every gap is<br><em>someone's profit.</em></h2>
-        <p>The stock reopens 6% higher. Watch an ordinary pool and Afterbell take the first trade.</p>
-      </div>
-      <div class="panel rise" id="sim">
+  <div class="wrap">
+    <section class="row" id="jump">
+      <div class="side"><div class="sticky fade">
+        <div class="n">01</div><h2>Every gap is someone's profit</h2>
+        <p>The stock reopens 6% higher. An ordinary pool sells at the old price. Afterbell moves first.</p>
+      </div></div>
+      <div class="sim fade" id="sim">
         <div class="simtop"><div class="simstep" id="simStep">&nbsp;</div>
           <button class="replay" id="simPlay"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Replay</button></div>
         <div class="lane"><div class="lanehead"><b>Ordinary pool</b><span class="cap" id="cap0">&nbsp;</span></div>
-          <div class="lanetrack"><svg viewBox="0 0 600 72" preserveAspectRatio="none" id="svg0"></svg><div class="mk o" id="o0"><span></span></div><div class="mk p" id="p0"><span></span></div></div></div>
+          <div class="lanetrack"><svg viewBox="0 0 600 64" preserveAspectRatio="none" id="svg0"></svg><div class="mk o" id="o0"><span></span></div><div class="mk p" id="p0"><span></span></div></div></div>
         <div class="lane"><div class="lanehead"><b>Afterbell</b><span class="cap" id="cap1">&nbsp;</span></div>
-          <div class="lanetrack"><svg viewBox="0 0 600 72" preserveAspectRatio="none" id="svg1"></svg><div class="mk o" id="o1"><span></span></div><div class="mk p" id="p1"><span></span></div></div></div>
-        <div class="bar"><i id="simBar"></i></div>
+          <div class="lanetrack"><svg viewBox="0 0 600 64" preserveAspectRatio="none" id="svg1"></svg><div class="mk o" id="o1"><span></span></div><div class="mk p" id="p1"><span></span></div></div></div>
+        <div class="steps" id="steps"><div>Price jumps</div><div>Trade arrives</div><div>Pull liquidity</div><div>Move price</div><div>Fill at $212</div></div>
       </div>
+    </section>
 
-      <div class="proof rise">
-        <div><div class="n">−94<span>%</span></div><p>less lost to arbitrage than a normal pool, over 30 simulated weeks.</p></div>
-        <div><div class="n">30<span>/30</span></div><p>weeks where LPs lost less. Not one week worse.</p></div>
-        <div><div class="n">Any<span> time</span></div><p>LPs can withdraw, even during a halt. No oracle involved.</p></div>
+    <section class="row">
+      <div class="side"><div class="sticky fade">
+        <div class="n">02</div><h2>Tested over 30 weeks</h2>
+        <p>Same capital, same traders, an ordinary v4 pool against Afterbell.</p>
+      </div></div>
+      <div class="fade">
+        <div class="stats">
+          <div><div class="n">−94<small>%</small></div><p>less lost to arbitrage.</p></div>
+          <div><div class="n">30<small>/30</small></div><p>weeks where LPs lost less.</p></div>
+          <div><div class="n">+$3.1<small>k</small></div><p>a week ahead, on $400k of liquidity.</p></div>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="end">
-    <div class="wrap rise">
-      <img src="logo.svg" alt="">
-      <h2>Try it before<br><em>the bell.</em></h2>
-      <p>The app runs on a local test chain. Halt the market, move the clock, publish a price, and see what the hook does.</p>
-      <div class="cta"><a class="pill solid" href="vault.html">Open the app</a><a class="pill ghost" href="docs.html">Read the docs</a></div>
-    </div>
-  </section>
+    <section class="row">
+      <div class="side"><div class="sticky fade">
+        <div class="n">03</div><h2>Built for a regulated venue</h2>
+        <p>Every party can only do its own job.</p>
+      </div></div>
+      <div class="who fade">
+        <div><h3>LPs</h3><p>Deposit both tokens, earn fees, withdraw any time. Even during a halt.</p></div>
+        <div><h3>Curator</h3><p>Sets fees and ranges inside the venue's limits, behind a timelock.</p></div>
+        <div><h3>Venue</h3><p>Sets the limits and mirrors trading halts from the real exchange.</p></div>
+      </div>
+    </section>
+
+    <section class="end">
+      <div class="endbox fade">
+        <img src="logo.svg" alt="">
+        <div><h2>Try it before the bell.</h2><p>Runs on a local test chain. Halt the market, move the clock, publish a price, trade.</p></div>
+        <div class="cta"><a class="btn primary" href="vault.html">Launch app</a><a class="btn line" href="docs.html">Docs</a></div>
+      </div>
+    </section>
+  </div>
 </main>
 
 <footer>
   <div class="wrap">
-    <span class="logo"><img src="logo.svg" alt="">Afterbell</span>
+    <span class="brand" style="font-size:15px"><img src="logo.svg" alt="" style="width:18px;height:18px">Afterbell</span>
     <span>Testnet demo · Uniswap v4 hook</span>
     <nav><a href="docs.html">Docs</a><a href="https://github.com/bertankofon/uniswapv4-afterbell" target="_blank" rel="noopener">GitHub</a></nav>
   </div>
@@ -288,57 +262,56 @@
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // a few stars, placed once
-  const sky = $("stars");
-  for (let i = 0; i < 46; i++) {
-    const s = document.createElement("i");
-    s.style.left = Math.random() * 100 + "%"; s.style.top = Math.random() * 100 + "%";
-    s.style.animationDelay = (Math.random() * 6).toFixed(2) + "s";
-    if (Math.random() < .2) { s.style.width = s.style.height = "3px"; }
-    sky.appendChild(s);
-  }
+  // fade in as things come into view
+  const fade = () => document.querySelectorAll(".fade:not(.in)").forEach((el) => { if (el.getBoundingClientRect().top < innerHeight * 0.9) el.classList.add("in"); });
+  addEventListener("scroll", fade, { passive: true }); addEventListener("load", fade); fade();
 
-  // entrance: things rise as they come into view
-  const rise = () => document.querySelectorAll(".rise:not(.in)").forEach((el, i) => {
-    if (el.getBoundingClientRect().top < innerHeight * 0.9) setTimeout(() => el.classList.add("in"), Math.min(i, 4) * 90);
-  });
-  addEventListener("scroll", rise, { passive: true }); addEventListener("load", rise); rise();
-
-  // ---------------------------------------------------------------- the clock
-  const S = [
-    { k: "Pre-market", name: "Pre-market", fee: "0.50%", range: 10.5, c: "#e2a35a", note: "A few early quotes", feeNote: "Thinner market", rangeNote: "Wider, to absorb gaps" },
-    { k: "Regular", name: "Regular hours", fee: "0.30%", range: 6.2, c: "#7fd6a6", note: "The exchange is open", feeNote: "The lowest fee", rangeNote: "Tight around the price" },
-    { k: "Post-market", name: "Post-market", fee: "0.50%", range: 10.5, c: "#e2a35a", note: "After the closing bell", feeNote: "Thinner market", rangeNote: "Wider again" },
-    { k: "Overnight", name: "Overnight", fee: "0.80%", range: 16.2, c: "#8f9cff", note: "Very few quotes", feeNote: "Pays for the risk", rangeNote: "Wide" },
-    { k: "Weekend", name: "Weekend", fee: "1.50%", range: 35, c: "#9a9ca6", note: "Only an estimate", feeNote: "Monday can gap", rangeNote: "Widest" },
-    { k: "Halt", name: "Halted", fee: "—", range: 0, c: "#f07a7a", note: "The exchange stopped trading", feeNote: "No swaps", rangeNote: "Liquidity pulled out" },
-    { k: "Reopen", name: "Reopen", fee: "3.00%", range: 22.1, c: "#c3a6ff", note: "The first 30 minutes back", feeNote: "Falls back to normal", rangeNote: "Wide while it settles" },
+  // ---------------------------------------------------------------- the trading week
+  // Widths are hours; the weekend is drawn shorter than it is so the weekdays stay readable.
+  const SEG = [
+    { name: "Overnight", t: "20:00", h: 8, c: "var(--s-night)", fee: "0.80%", range: 16.2 },
+    { name: "Pre-market", t: "04:00", h: 5.5, c: "var(--s-pre)", fee: "0.50%", range: 10.5 },
+    { name: "Regular hours", t: "09:30", h: 6.5, c: "var(--s-reg)", fee: "0.30%", range: 6.2 },
+    { name: "Post-market", t: "16:00", h: 4, c: "var(--s-post)", fee: "0.50%", range: 10.5 },
+    { name: "Weekend", t: "Fri 20:00", h: 9, c: "var(--s-wknd)", fee: "1.50%", range: 35 },
   ];
-  $("days").innerHTML = S.map((s, i) => `<button data-i="${i}" style="--sc:${s.c}" aria-pressed="${i === 1}"><i></i>${s.k}</button>`).join("");
-  let cur = 1, touched = false;
-  function pick(i) {
-    cur = i; const s = S[i];
-    document.querySelectorAll("#days button").forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
-    $("rName").textContent = s.name; $("rName").style.color = s.c;
-    $("rFee").textContent = s.fee; $("rRange").textContent = s.range ? "±" + s.range + "%" : "None";
-    $("rNote").textContent = s.note; $("rFeeNote").textContent = s.feeNote; $("rRangeNote").textContent = s.rangeNote;
-    // the scale runs $140–$260, so ±x% of $200 is 2x% of the track... times 200/120
+  const total = SEG.reduce((a, s) => a + s.h, 0);
+  $("ribbon").insertAdjacentHTML("afterbegin", SEG.map((s) => `<div style="flex:${s.h};background:${s.c}"></div>`).join(""));
+  $("ticks").innerHTML = SEG.map((s) => `<span style="flex:${s.h} 0 0"><span class="tm">${s.t} </span>${s.name.split(" ")[0]}</span>`).join("");
+  const segs = [...$("ribbon").querySelectorAll("div")], ticks = [...$("ticks").children];
+  let lastSeg = -1;
+  function setNow(frac) {
+    $("needle").style.left = frac * 100 + "%";
+    let acc = 0, i = 0;
+    for (; i < SEG.length; i++) { acc += SEG[i].h / total; if (frac < acc) break; }
+    i = Math.min(i, SEG.length - 1);
+    // clock label inside the segment
+    const start = SEG.slice(0, i).reduce((a, s) => a + s.h, 0) / total, within = (frac - start) * total;
+    const startHour = { 0: 20, 1: 4, 2: 9.5, 3: 16, 4: 20 }[i];
+    const hh = (startHour + within) % 24, label = i === 4 ? "Weekend" : `${String(Math.floor(hh)).padStart(2, "0")}:${String(Math.floor((hh % 1) * 60)).padStart(2, "0")}`;
+    $("clockTime").textContent = label;
+    if (i === lastSeg) return;
+    lastSeg = i;
+    const s = SEG[i];
+    segs.forEach((el, j) => el.classList.toggle("on", j === i)); ticks.forEach((el, j) => el.classList.toggle("on", j === i));
+    $("rName").textContent = s.name; $("rFee").textContent = s.fee; $("rRange").textContent = "±" + s.range + "%";
     $("liq").style.width = Math.min(100, (s.range * 2 * 200) / 120) + "%";
-    $("track").classList.toggle("halted", !s.range);
+    $("status").style.setProperty("--sc", s.c); $("statusText").textContent = `${s.name} · ${s.fee} fee`;
   }
-  $("days").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { touched = true; pick(Number(b.dataset.i)); } });
-  pick(1);
-  // until someone picks, walk slowly through the day once it's on screen
-  let walking = false;
-  function walk() {
-    if (walking || reduce) return;
-    const r = $("clockPanel").getBoundingClientRect();
-    if (r.top > innerHeight * 0.8 || r.bottom < 0) return;
-    walking = true;
-    const order = [1, 2, 3, 4, 0, 1, 5, 6, 1]; let k = 0;
-    const t = setInterval(() => { if (touched || k >= order.length) { clearInterval(t); return; } pick(order[k++]); }, 1700);
+  let scrub = null;
+  // Start at the opening bell, then let the week run: about 28 seconds for the whole loop.
+  const startFrac = (8 + 5.5) / total;
+  if (reduce) setNow(startFrac + 0.01);
+  else {
+    const t0 = performance.now(), loop = 28000;
+    const tick = (now) => { if (!scrub) setNow((startFrac + ((now - t0) % loop) / loop) % 1); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
   }
-  addEventListener("scroll", walk, { passive: true });
+  // Let people scrub the ribbon by hovering or touching it.
+  const rib = $("ribbon");
+  const scrubAt = (x) => { const r = rib.getBoundingClientRect(); scrub = Math.max(0, Math.min(0.999, (x - r.left) / r.width)); setNow(scrub); };
+  rib.parentElement.addEventListener("pointermove", (e) => { if (e.target.closest("#ribbon, #ticks")) scrubAt(e.clientX); });
+  rib.parentElement.addEventListener("pointerleave", () => { scrub = null; });
 
   // ---------------------------------------------------------------- the jump
   const LO = 186, HI = 226, x = (p) => ((p - LO) / (HI - LO)) * 100;
@@ -347,15 +320,14 @@
   function draw() {
     lanes.forEach((l, i) => {
       let g = "";
-      if (l.loss > 0) g += `<rect x="${x(200) * 6}" y="0" width="${(x(l.pool) - x(200)) * 6}" height="72" fill="#f07a7a" opacity="${0.2 * l.loss}"/>`;
-      g += `<rect x="${x(l.lo) * 6}" y="16" width="${(x(l.hi) - x(l.lo)) * 6}" height="40" rx="6" fill="#e2b366" opacity="${0.26 * l.show}"/>`;
-      g += `<rect x="${x(l.lo) * 6}" y="16" width="${(x(l.hi) - x(l.lo)) * 6}" height="2" fill="#e2b366" opacity="${0.9 * l.show}"/>`;
+      if (l.loss > 0) g += `<rect x="${x(200) * 6}" y="0" width="${(x(l.pool) - x(200)) * 6}" height="64" fill="#ec7370" opacity="${0.2 * l.loss}"/>`;
+      g += `<rect x="${x(l.lo) * 6}" y="14" width="${(x(l.hi) - x(l.lo)) * 6}" height="36" rx="3" fill="#e0b062" opacity="${0.32 * l.show}"/>`;
       $("svg" + i).innerHTML = g;
       const o = $("o" + i), p = $("p" + i);
       o.style.left = x(l.oracle) + "%"; p.style.left = x(l.pool) + "%";
-      o.firstChild.textContent = "Real price $" + l.oracle.toFixed(0);
+      o.firstChild.textContent = "Real $" + l.oracle.toFixed(0);
       p.firstChild.textContent = "Pool $" + l.pool.toFixed(0);
-      o.classList.toggle("flip", x(l.oracle) > 58); p.classList.toggle("flip", x(l.pool) > 70);
+      o.classList.toggle("flip", x(l.oracle) > 62); p.classList.toggle("flip", x(l.pool) > 70);
     });
   }
   const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -374,29 +346,28 @@
     });
   }
   const wait = (ms, token) => new Promise((r) => setTimeout(r, reduce || token !== run ? 0 : ms));
+  const stepEls = [...$("steps").children];
   function say(n, text, c0, c1, k0 = "", k1 = "") {
     $("simStep").textContent = text;
     $("cap0").textContent = c0; $("cap0").className = "cap " + k0;
     $("cap1").textContent = c1; $("cap1").className = "cap " + k1;
-    $("simBar").style.width = (n / 5) * 100 + "%";
+    stepEls.forEach((el, i) => el.classList.toggle("on", i < n));
   }
   async function play() {
     const token = ++run;
     lanes = start(); draw();
-    say(0, "Both pools quote $200. So does the market.", "Quoting $200", "Quoting $200");
-    await wait(1500, token);
+    say(0, "Both pools quote $200, like the market.", "Quoting $200", "Quoting $200");
+    await wait(1400, token);
     await Promise.all([tween(0, { oracle: 212 }, 800, token), tween(1, { oracle: 212 }, 800, token)]);
     say(1, "News. The real price jumps to $212.", "Still selling at $200", "Still selling at $200");
-    await wait(1700, token);
-    say(2, "The first trade arrives.", "An arbitrageur buys the cheap stock", "Afterbell steps in first: liquidity out");
-    await Promise.all([tween(0, { pool: 212, loss: 1 }, 1700, token), tween(1, { show: 0 }, 700, token)]);
-    say(3, "With nothing to trade against, Afterbell moves the empty pool to $212. For free.", "LPs sold below the market", "Empty pool moved to $212", "bad");
+    await wait(1600, token);
+    say(2, "The first trade arrives.", "An arbitrageur buys the cheap stock", "The hook acts before the trade");
+    await Promise.all([tween(0, { pool: 212, loss: 1 }, 1700, token), (async () => { await wait(300, token); say(3, "Afterbell pulls its liquidity out.", "An arbitrageur buys the cheap stock", "Liquidity out"); await tween(1, { show: 0 }, 700, token); })()]);
+    say(4, "The empty pool moves to $212. Nothing to trade against, so it's free.", "LPs sold below the market", "Empty pool moved to $212", "bad");
     await tween(1, { pool: 212 }, 1000, token);
-    await wait(400, token);
-    say(4, "The liquidity goes back in around the new price.", "LPs sold below the market", "Liquidity back around $212", "bad");
-    await tween(1, { lo: 200, hi: 225, show: 1 }, 1000, token);
-    await wait(400, token);
-    say(5, "The trade fills at the real price.", "LPs sold below the market", "Fills at $212. Nothing to pick off.", "bad", "good");
+    await wait(300, token);
+    await tween(1, { lo: 200, hi: 225, show: 1 }, 900, token);
+    say(5, "Liquidity is back around $212 and the trade fills at the real price.", "LPs sold below the market", "Fills at $212. Nothing to pick off.", "bad", "good");
   }
   draw();
   $("simPlay").onclick = play;
