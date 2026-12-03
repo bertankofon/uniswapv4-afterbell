@@ -188,10 +188,25 @@ FOUNDRY_PROFILE=deploy forge script script/DemoDeploy.s.sol --rpc-url http://127
 python3 -m http.server 8090              # then open http://localhost:8090/app/
 ```
 
-`app/index.html` (no build step) shows the session, the fee, oracle and pool price, the ranges around the oracle, the
-vault and the curator's fees, a price history shaded by session, and the hook's events. On a local chain it has
-controls to publish oracle reports, trade, halt and resume, poke, claim fees and move the clock. The key above is
-anvil's public test key.
+![Afterbell dashboard](demo/dashboard.png)
+
+`app/index.html` is a single file with no build step. It shows:
+
+- **Swap.** A swap card with a live quote as you type. If the trade would make the hook re-centre first, the quote
+  already includes that.
+- **Price chart.** Oracle and pool price over time, with a strip coloured by session. Hover for the details at each
+  step.
+- **Liquidity chart.** The main and limit ranges around the oracle.
+- **Session playbook.** Every session's fee and range width, with the live one highlighted.
+- **Vault.** Total value, the split between the two tokens, the performance fee and the curator's unclaimed fees.
+- **Activity.** Swaps and every hook action, in plain words.
+
+After each transaction a notification lists what the hook did inside it, for example the free price move and the
+re-centring that a normal pool would not show.
+
+On a local chain there are also market controls: publish a v11 oracle report, halt and resume, poke, claim fees and
+move the clock. The key above is anvil's public test key. Pass `?rpc=` for another network (read-only) and `?theme=light`
+or `?theme=dark` to pick a theme.
 
 ### Testnet
 

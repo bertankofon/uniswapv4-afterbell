@@ -1,159 +1,557 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Afterbell Pool Monitor</title>
+<title>Afterbell</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a64; --line: #e3e1da;
-    --main: #1f6f8b; --limit: #9cc7d6; --oracle: #1d1d1b; --pool: #d9822b; --bad: #b3261e; --good: #2e7d4f;
-    --regular: #2e7d4f; --extended: #8a6d1f; --overnight: #3d5a99; --closed: #6b6a64; --halted: #b3261e; --reopen: #a14fb5;
+    --bg: #0e0e10; --surface: #161618; --surface-2: #1d1d20; --surface-3: #28282c; --hover: #232327;
+    --line: rgba(255, 255, 255, .07); --line-2: rgba(255, 255, 255, .13);
+    --ink: #f5f5f6; --ink-2: #9d9da6; --ink-3: #6b6b73;
+    --accent: #ff4fb8; --accent-ink: #ffffff; --accent-soft: rgba(255, 79, 184, .13); --accent-line: rgba(255, 79, 184, .35);
+    --oracle: #f5f5f6; --pool: #ff4fb8; --limit: rgba(255, 79, 184, .38);
+    --good: #3ec47a; --good-soft: rgba(62, 196, 122, .13); --bad: #ff5d55; --bad-soft: rgba(255, 93, 85, .13);
+    --warn: #f6b23c; --warn-soft: rgba(246, 178, 60, .13);
+    --s0: #3ec47a; --s1: #f6b23c; --s2: #7f8cff; --s3: #a1a1aa; --s4: #ff5d55; --s5: #c77dff;
+    --shadow: 0 12px 40px rgba(0, 0, 0, .45);
+    color-scheme: dark;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9c9b94; --line: #33322e; --oracle: #ecebe6;
-      --limit: #3b6f80; }
+  :root[data-theme="light"] {
+    --bg: #fafafa; --surface: #ffffff; --surface-2: #f4f4f5; --surface-3: #e9e9ec; --hover: #f0f0f2;
+    --line: rgba(0, 0, 0, .07); --line-2: rgba(0, 0, 0, .14);
+    --ink: #121214; --ink-2: #6e6e78; --ink-3: #9a9aa3;
+    --accent: #e8399e; --accent-soft: rgba(232, 57, 158, .1); --accent-line: rgba(232, 57, 158, .32);
+    --oracle: #121214; --pool: #e8399e; --limit: rgba(232, 57, 158, .32);
+    --good: #1f9d5a; --good-soft: rgba(31, 157, 90, .1); --bad: #d93a32; --bad-soft: rgba(217, 58, 50, .09);
+    --warn: #b97800; --warn-soft: rgba(185, 120, 0, .1);
+    --s0: #1f9d5a; --s1: #c48400; --s2: #4f5ee6; --s3: #7a7a84; --s4: #d93a32; --s5: #9b4fe0;
+    --shadow: 0 12px 40px rgba(0, 0, 0, .12);
+    color-scheme: light;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: baseline; gap: 16px; padding: 18px 24px 6px; flex-wrap: wrap; }
-  header h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
-  header .sub { color: var(--muted); }
-  header .conn { margin-left: auto; color: var(--muted); font-size: 12px; }
-  main { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; padding: 12px 24px 24px; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 12px 16px; } header { padding: 16px 16px 6px; } }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; }
-  .stat { flex: 1 1 120px; min-width: 120px; }
-  .stat .k { color: var(--muted); font-size: 12px; }
-  .stat .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .stat .v small { font-size: 13px; color: var(--muted); font-weight: 500; }
-  .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; color: #fff; font-weight: 700; letter-spacing: .6px; font-size: 13px; }
-  .note { color: var(--muted); font-size: 12px; margin-top: 6px; min-height: 18px; }
-  svg text { fill: var(--muted); font-size: 11px; }
-  .controls label { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px; }
-  .controls .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  input, select, button { font: inherit; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 6px 10px; }
-  input { width: 110px; }
-  button { cursor: pointer; background: var(--ink); color: var(--bg); border-color: var(--ink); }
-  button.ghost { background: transparent; color: var(--ink); }
-  button.warn { background: var(--bad); border-color: var(--bad); color: #fff; }
-  button:disabled { opacity: .45; cursor: default; }
-  #log { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 260px; overflow: auto; margin: 0; padding: 0; list-style: none; }
-  #log li { padding: 4px 0; border-bottom: 1px dashed var(--line); }
-  #log .t { color: var(--muted); margin-right: 6px; }
-  #toast { min-height: 20px; font-size: 13px; margin-top: 10px; }
-  .full { grid-column: 1 / -1; }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 15px/1.45 Inter, ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+    font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; }
+  button:disabled { cursor: default; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--ink-2); }
+  .faint { color: var(--ink-3); }
+
+  /* ---------- nav ---------- */
+  nav {
+    position: sticky; top: 0; z-index: 20; height: 68px; display: flex; align-items: center; gap: 28px;
+    padding: 0 24px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px);
+    border-bottom: 1px solid transparent; transition: border-color .2s;
+  }
+  nav.scrolled { border-bottom-color: var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
+  .brand svg { width: 28px; height: 28px; color: var(--accent); }
+  .navlinks { display: flex; gap: 4px; }
+  .navlinks a { color: var(--ink-2); text-decoration: none; padding: 8px 12px; border-radius: 12px; font-weight: 500; transition: color .15s, background .15s; }
+  .navlinks a:hover { color: var(--ink); background: var(--hover); }
+  .navright { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 999px;
+    background: var(--surface-2); border: 1px solid var(--line); font-weight: 500; font-size: 14px; white-space: nowrap;
+  }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
+  .chip.bad .dot { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
+  .avatar { width: 22px; height: 22px; border-radius: 50%; }
+  .iconbtn { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); transition: color .15s, background .15s; }
+  .iconbtn:hover { color: var(--ink); background: var(--hover); }
+  .iconbtn svg { width: 18px; height: 18px; }
+  :root[data-theme="dark"] .iconbtn .moon, :root[data-theme="light"] .iconbtn .sun { display: none; }
+
+  /* ---------- layout ---------- */
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 8px 24px 64px; }
+  .crumbs { color: var(--ink-2); font-size: 14px; margin: 12px 0 16px; display: flex; gap: 6px; align-items: center; }
+  .crumbs b { color: var(--ink); font-weight: 500; }
+  .poolhead { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+  .pair { display: flex; align-items: center; gap: 14px; }
+  .pairicons { display: flex; }
+  .pairicons svg { width: 40px; height: 40px; border-radius: 50%; }
+  .pairicons svg + svg { margin-left: -12px; box-shadow: 0 0 0 3px var(--bg); border-radius: 50%; }
+  .pair h1 { font-size: 28px; font-weight: 500; letter-spacing: -.02em; margin: 0; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 8px;
+    background: var(--surface-2); color: var(--ink-2); font-size: 13px; font-weight: 500; border: 1px solid var(--line);
+  }
+  button.tag:hover { color: var(--ink); }
+  .tag svg { width: 13px; height: 13px; }
+
+  .session {
+    margin-left: auto; display: flex; align-items: center; gap: 14px; padding: 10px 18px 10px 14px; border-radius: 18px;
+    background: var(--surface); border: 1px solid var(--line); min-width: 0;
+  }
+  .session .pulse { position: relative; width: 12px; height: 12px; flex: none; }
+  .session .pulse::before, .session .pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--sc, var(--ink-3)); }
+  .session .pulse::after { animation: pulse 1.8s ease-out infinite; }
+  @keyframes pulse { from { transform: scale(1); opacity: .6; } to { transform: scale(3); opacity: 0; } }
+  .session .name { font-weight: 600; font-size: 15px; color: var(--sc, var(--ink)); letter-spacing: .01em; }
+  .session .sub { font-size: 13px; color: var(--ink-2); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 20px; min-width: 0; }
+  .cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .cardhead h2 { margin: 0; font-size: 17px; font-weight: 500; letter-spacing: -.01em; }
+  .cardhead .hint { font-size: 13px; color: var(--ink-2); }
+
+  /* ---------- chart card ---------- */
+  .bigprice { font-size: 40px; font-weight: 500; letter-spacing: -.03em; line-height: 1.1; }
+  .pricerow { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .delta { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); margin-top: 6px; }
+  .delta .pill { padding: 2px 8px; border-radius: 8px; font-weight: 500; font-size: 13px; }
+  .pill.good { background: var(--good-soft); color: var(--good); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.neutral { background: var(--surface-2); color: var(--ink-2); }
+  .seg { display: inline-flex; padding: 3px; background: var(--surface-2); border-radius: 14px; border: 1px solid var(--line); }
+  .seg button { padding: 6px 14px; border-radius: 11px; color: var(--ink-2); font-weight: 500; font-size: 14px; transition: color .15s, background .15s; }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-selected="true"] { background: var(--surface-3); color: var(--ink); }
+  .chart { position: relative; margin-top: 18px; height: 280px; }
+  .chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .chart text { fill: var(--ink-3); font-size: 11px; font-family: inherit; }
+  .chart .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-size: 14px; }
+  .tip {
+    position: absolute; pointer-events: none; z-index: 2; min-width: 170px; padding: 10px 12px; border-radius: 14px;
+    background: var(--surface-2); border: 1px solid var(--line-2); box-shadow: var(--shadow); font-size: 13px;
+    opacity: 0; transition: opacity .12s; transform: translate(-50%, 0);
+  }
+  .tip.on { opacity: 1; }
+  .tip .t { color: var(--ink-2); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 10px; }
+  .tip .r { display: flex; justify-content: space-between; gap: 14px; }
+  .tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+  .legend i.sq { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* ---------- playbook ---------- */
+  .playbook { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .play {
+    position: relative; padding: 14px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line);
+    transition: border-color .25s, background .25s, transform .25s;
+  }
+  .play.now { border-color: var(--sc); background: color-mix(in srgb, var(--sc) 9%, var(--surface-2)); }
+  .play .h { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; }
+  .play .h i { width: 8px; height: 8px; border-radius: 50%; background: var(--sc); }
+  .play .now-tag { margin-left: auto; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--sc); opacity: 0; transition: opacity .25s; }
+  .play.now .now-tag { opacity: 1; }
+  .play .vals { display: flex; gap: 16px; margin-top: 10px; }
+  .play .vals div { font-size: 12px; color: var(--ink-2); }
+  .play .vals b { display: block; font-size: 17px; font-weight: 500; color: var(--ink); letter-spacing: -.01em; }
+  .play .desc { font-size: 12px; color: var(--ink-3); margin-top: 8px; line-height: 1.4; }
+  .play.off .vals b { color: var(--ink-3); }
+
+  /* ---------- activity ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 13px; padding: 0 10px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { transition: background .15s; }
+  tbody tr:hover { background: var(--hover); }
+  tbody tr.fresh { animation: fresh 1.6s ease-out; }
+  @keyframes fresh { from { background: var(--accent-soft); } to { background: transparent; } }
+  td.time { color: var(--ink-2); white-space: nowrap; width: 90px; }
+  td.blk { color: var(--ink-3); text-align: right; white-space: nowrap; font-size: 13px; }
+  th.blk { text-align: right; }
+  .kind { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; }
+  .kind i { width: 8px; height: 8px; border-radius: 50%; }
+  .tablewrap { max-height: 460px; overflow: auto; margin: 0 -10px; }
+  .tablewrap::-webkit-scrollbar { width: 8px; } .tablewrap::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 8px; }
+  .none { color: var(--ink-3); text-align: center; padding: 28px 0; }
+
+  /* ---------- swap ---------- */
+  .swaphead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .swaphead .seg button { padding: 6px 16px; }
+  .field { border-radius: 20px; padding: 16px; border: 1px solid var(--line); transition: border-color .15s, background .15s; }
+  .field.sell:focus-within { border-color: var(--line-2); }
+  .field.buy { background: var(--surface-2); border-color: transparent; }
+  .field label { font-size: 14px; color: var(--ink-2); font-weight: 500; }
+  .field .row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .field input {
+    flex: 1; min-width: 0; background: none; border: 0; outline: none; font-size: 34px; font-weight: 500;
+    letter-spacing: -.02em; padding: 0; font-variant-numeric: tabular-nums;
+  }
+  .field input::placeholder { color: var(--ink-3); }
+  .field .out { flex: 1; min-width: 0; font-size: 34px; font-weight: 500; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity .15s; }
+  .field .out.dim { color: var(--ink-3); }
+  .field .out.loading { opacity: .45; }
+  .token {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 6px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 17px; flex: none;
+  }
+  .field.sell .token { background: var(--surface-2); }
+  .token svg { width: 28px; height: 28px; border-radius: 50%; }
+  .field .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 13px; color: var(--ink-2); min-height: 20px; }
+  .field .foot button { color: var(--accent); font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 8px; background: var(--accent-soft); margin-left: 6px; }
+  .flip {
+    display: grid; place-items: center; width: 44px; height: 44px; margin: -14px auto; position: relative; z-index: 1;
+    border-radius: 14px; background: var(--surface-2); border: 4px solid var(--surface); color: var(--ink); transition: transform .25s, background .15s;
+  }
+  .flip:hover { background: var(--surface-3); }
+  .flip svg { width: 18px; height: 18px; }
+  .flip.turn { transform: rotate(180deg); }
+  .details { margin-top: 12px; border-radius: 16px; font-size: 14px; }
+  .details summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 6px 4px; color: var(--ink-2); }
+  .details summary::-webkit-details-marker { display: none; }
+  .details summary svg { width: 16px; height: 16px; transition: transform .2s; }
+  .details[open] summary svg { transform: rotate(180deg); }
+  .details .rows { padding: 4px 4px 2px; display: flex; flex-direction: column; gap: 8px; }
+  .details .r { display: flex; justify-content: space-between; gap: 12px; }
+  .details .r span:first-child { color: var(--ink-2); }
+  .details .r span:last-child { text-align: right; }
+  .cta {
+    width: 100%; height: 56px; margin-top: 12px; border-radius: 20px; background: var(--accent); color: var(--accent-ink);
+    font-size: 17px; font-weight: 600; transition: filter .15s, background .15s, transform .1s;
+  }
+  .cta:hover:not(:disabled) { filter: brightness(1.08); }
+  .cta:active:not(:disabled) { transform: scale(.99); }
+  .cta:disabled { background: var(--accent-soft); color: var(--accent); }
+  .cta.bad:disabled { background: var(--bad-soft); color: var(--bad); }
+  .cta.idle:disabled { background: var(--surface-2); color: var(--ink-3); }
+  .note { margin-top: 10px; font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: flex-start; }
+  .note svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--accent); }
+
+  /* ---------- vault ---------- */
+  .stat .k { font-size: 13px; color: var(--ink-2); }
+  .stat .v { font-size: 30px; font-weight: 500; letter-spacing: -.02em; }
+  .split { display: flex; height: 8px; border-radius: 8px; overflow: hidden; margin: 14px 0 8px; gap: 3px; }
+  .split div { transition: flex-grow .6s cubic-bezier(.2, .8, .2, 1); border-radius: 8px; }
+  .splitlabels { display: flex; justify-content: space-between; font-size: 14px; }
+  .splitlabels span { display: inline-flex; align-items: center; gap: 6px; }
+  .splitlabels svg { width: 18px; height: 18px; border-radius: 50%; }
+  .kv { display: flex; flex-direction: column; margin-top: 16px; border-top: 1px solid var(--line); }
+  .kv .r { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .kv .r:last-child { border-bottom: 0; padding-bottom: 0; }
+  .kv .r > span:first-child { color: var(--ink-2); }
+  .kv .r > span:last-child { text-align: right; }
+  .smallbtn {
+    height: 32px; padding: 0 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line);
+    font-weight: 500; font-size: 13px; transition: background .15s, border-color .15s; white-space: nowrap;
+  }
+  .smallbtn:hover:not(:disabled) { background: var(--hover); border-color: var(--line-2); }
+  .smallbtn:disabled { color: var(--ink-3); }
+  .smallbtn.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .smallbtn.accent:hover:not(:disabled) { border-color: var(--accent-line); background: var(--accent-soft); }
+
+  /* ---------- controls ---------- */
+  .ctl { padding: 14px 0; border-top: 1px solid var(--line); }
+  .ctl:first-of-type { border-top: 0; padding-top: 0; }
+  .ctl .who { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .ctl .who b { font-weight: 500; font-size: 14px; }
+  .ctl .who span { font-size: 12px; color: var(--ink-3); }
+  .ctl p { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
+  .statuses { display: flex; flex-wrap: wrap; gap: 6px; }
+  .statuses button {
+    height: 32px; padding: 0 11px; border-radius: 10px; font-size: 13px; font-weight: 500; color: var(--ink-2);
+    background: var(--surface-2); border: 1px solid var(--line); transition: all .15s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .statuses button i { width: 7px; height: 7px; border-radius: 50%; background: var(--sc); }
+  .statuses button:hover { color: var(--ink); }
+  .statuses button[aria-pressed="true"] { color: var(--ink); border-color: var(--sc); background: color-mix(in srgb, var(--sc) 12%, var(--surface-2)); }
+  .priceinput { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .priceinput .box { flex: 1; display: flex; align-items: center; height: 44px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 12px; transition: border-color .15s; min-width: 0; }
+  .priceinput .box:focus-within { border-color: var(--line-2); }
+  .priceinput .box span { color: var(--ink-3); margin-right: 4px; }
+  .priceinput input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .nudges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .nudges button { height: 28px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); }
+  .nudges button:hover { color: var(--ink); border-color: var(--line-2); }
+  .primary {
+    height: 44px; padding: 0 18px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 600;
+    transition: filter .15s; white-space: nowrap;
+  }
+  .primary:hover:not(:disabled) { filter: brightness(1.08); }
+  .primary:disabled { opacity: .5; }
+  .reportline { font-size: 12.5px; margin-top: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .switchrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .switch { position: relative; width: 48px; height: 28px; border-radius: 999px; background: var(--surface-3); transition: background .2s; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+  .switch[aria-checked="true"] { background: var(--bad); }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); }
+  .timebtns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .timebtns .smallbtn { flex: 1; }
+
+  /* ---------- toasts ---------- */
+  #toasts { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 32px)); }
+  .toast {
+    display: flex; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--line-2);
+    box-shadow: var(--shadow); animation: tin .25s cubic-bezier(.2, .8, .2, 1); font-size: 14px;
+  }
+  .toast.out { animation: tout .2s ease-in forwards; }
+  @keyframes tin { from { transform: translateY(12px); opacity: 0; } }
+  @keyframes tout { to { transform: translateX(24px); opacity: 0; } }
+  .toast .ic { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .toast .ic svg { width: 16px; height: 16px; }
+  .toast .ic.pending { background: var(--surface-3); }
+  .toast .ic.ok { background: var(--good-soft); color: var(--good); }
+  .toast .ic.err { background: var(--bad-soft); color: var(--bad); }
+  .toast .ic.hook { background: var(--accent-soft); color: var(--accent); }
+  .toast b { font-weight: 600; display: block; margin-bottom: 2px; }
+  .toast .body { color: var(--ink-2); font-size: 13px; }
+  .toast ul { margin: 4px 0 0; padding-left: 16px; }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink-3); border-top-color: var(--ink); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .banner { display: none; margin-bottom: 20px; padding: 14px 18px; border-radius: 18px; background: var(--warn-soft); color: var(--warn); font-size: 14px; }
+  .banner.on { display: block; }
+  footer { margin-top: 40px; color: var(--ink-3); font-size: 13px; text-align: center; }
+  footer a { color: var(--ink-2); }
+
+  @media (max-width: 1060px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    #sideCol { order: -1; }
+    .session { margin-left: 0; width: 100%; }
+  }
+  @media (max-width: 640px) {
+    nav { padding: 0 16px; gap: 12px; }
+    .navlinks, #acct .addr { display: none; }
+    .wrap { padding: 4px 16px 48px; }
+    .playbook { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bigprice { font-size: 32px; }
+    .card { padding: 16px; border-radius: 20px; }
+    th.hide, td.hide { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Afterbell</h1>
-  <span class="sub">session-aware liquidity for a tokenized stock pool on Uniswap v4</span>
-  <span class="conn" id="conn">connecting…</span>
-</header>
+<nav id="nav">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M16 4.5c-4.6 0-8 3.6-8 8.3v5.1l-2.4 3.7c-.5.8.1 1.9 1 1.9h18.8c.9 0 1.5-1.1 1-1.9L24 17.9v-5.1c0-4.7-3.4-8.3-8-8.3Z" fill="currentColor"/>
+      <path d="M12.6 25.6a3.5 3.5 0 0 0 6.8 0" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M26.5 6.5c1.6 1.5 2.6 3.5 2.9 5.7M5.5 6.5C3.9 8 2.9 10 2.6 12.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+    </svg>
+    Afterbell
+  </div>
+  <div class="navlinks">
+    <a href="#top">Pool</a><a href="#playbookCard">Sessions</a><a href="#activityCard">Activity</a>
+  </div>
+  <div class="navright">
+    <span class="chip" id="net"><span class="dot"></span><span id="netName">Connecting…</span></span>
+    <span class="chip" id="acct" hidden></span>
+    <button class="iconbtn" id="theme" aria-label="Toggle light and dark theme">
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+    </button>
+  </div>
+</nav>
 
-<main>
-  <section class="panel">
-    <h2>Market and pool</h2>
-    <div class="row">
-      <div class="stat"><div class="k">Session</div><div class="v"><span class="badge" id="session">–</span></div>
-        <div class="note" id="sessionNote"></div></div>
-      <div class="stat"><div class="k">Swap fee</div><div class="v" id="fee">–</div></div>
-      <div class="stat"><div class="k">Oracle price</div><div class="v" id="oracle">–</div></div>
-      <div class="stat"><div class="k">Pool price</div><div class="v" id="pool">–</div></div>
-    </div>
-    <svg id="ranges" viewBox="0 0 640 120" style="margin-top:14px" width="100%" role="img" aria-label="Liquidity ranges around the oracle price"></svg>
-    <div class="legend">
-      <span><i style="background:var(--main)"></i>main range</span>
-      <span><i style="background:var(--limit)"></i>limit range (leftover inventory)</span>
-      <span><i style="background:var(--oracle)"></i>oracle</span>
-      <span><i style="background:var(--pool)"></i>pool</span>
-    </div>
-  </section>
+<div class="wrap" id="top">
+  <div class="crumbs">Pools <span class="faint">›</span> <b id="crumbPair">…</b></div>
+  <div class="banner" id="banner"></div>
 
-  <section class="panel">
-    <h2>Vault</h2>
-    <div class="row">
-      <div class="stat"><div class="k">Value at oracle price</div><div class="v" id="value">–</div></div>
-      <div class="stat"><div class="k">Holdings</div><div class="v" id="holdings" style="font-size:16px">–</div></div>
+  <div class="poolhead">
+    <div class="pair">
+      <div class="pairicons" id="pairIcons"></div>
+      <div>
+        <h1 id="pairName">Loading pool…</h1>
+        <div class="tags" style="margin-top:6px">
+          <span class="tag">v4</span>
+          <button class="tag" id="hookTag" title="Copy hook address">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M3 10.5V4a1.5 1.5 0 0 1 1.5-1.5H11"/></svg>
+            <span id="hookAddr">hook</span>
+          </button>
+          <span class="tag">Dynamic fee <span class="num" id="feeTag" style="color:var(--ink)">–</span></span>
+        </div>
+      </div>
     </div>
-    <div class="row" style="margin-top:10px">
-      <div class="stat"><div class="k">Curator fee owed (10% of swap fees)</div><div class="v" id="curatorFees" style="font-size:16px">–</div></div>
-      <div class="stat"><div class="k">Halt relay</div><div class="v" id="halted" style="font-size:16px">–</div></div>
+    <div class="session" id="sessionBox">
+      <span class="pulse"></span>
+      <div style="min-width:0">
+        <div class="name" id="sessionName">–</div>
+        <div class="sub" id="sessionSub">Reading the market…</div>
+      </div>
     </div>
-  </section>
+  </div>
 
-  <section class="panel">
-    <h2>Price history</h2>
-    <svg id="history" viewBox="0 0 640 170" width="100%" role="img" aria-label="Oracle and pool price over time"></svg>
-    <div class="legend">
-      <span><i style="background:var(--oracle)"></i>oracle</span>
-      <span><i style="background:var(--pool)"></i>pool</span>
-      <span>band colour: session</span>
-    </div>
-  </section>
+  <div class="grid">
+    <div class="col">
+      <section class="card">
+        <div class="pricerow">
+          <div>
+            <div class="muted" style="font-size:14px" id="priceLabel">Oracle price</div>
+            <div class="bigprice num" id="bigPrice">–</div>
+            <div class="delta" id="syncLine"></div>
+          </div>
+          <div class="seg" role="tablist" aria-label="Chart">
+            <button role="tab" aria-selected="true" data-chart="price">Price</button>
+            <button role="tab" aria-selected="false" data-chart="liquidity">Liquidity</button>
+          </div>
+        </div>
+        <div class="chart" id="chart">
+          <svg id="chartSvg"></svg>
+          <div class="tip" id="tip"></div>
+          <div class="empty" id="chartEmpty" hidden></div>
+        </div>
+        <div class="legend" id="legend"></div>
+      </section>
 
-  <section class="panel controls" id="controls">
-    <h2>Demo controls (local chain)</h2>
-    <label>Oracle report (Chainlink v11 marketStatus)</label>
-    <div class="line">
-      <select id="status">
-        <option value="2">Regular</option><option value="1">Pre-market</option><option value="3">Post-market</option>
-        <option value="4">Overnight</option><option value="5">Closed (weekend)</option><option value="0">Unknown</option>
-      </select>
-      <input id="price" type="number" step="0.01" value="200.00" aria-label="price in USD">
-      <button id="push">Publish</button>
-    </div>
-    <label>Trade through the pool</label>
-    <div class="line">
-      <input id="usdIn" type="number" value="20000" aria-label="USD to spend"><button id="buy">Buy stock ($)</button>
-      <input id="stockIn" type="number" value="50" aria-label="stock to sell"><button id="sell">Sell stock</button>
-    </div>
-    <label>Venue, keeper, curator</label>
-    <div class="line">
-      <button class="warn" id="halt">Halt</button><button class="ghost" id="resume">Resume</button>
-      <button class="ghost" id="poke">Poke (keeper)</button><button class="ghost" id="claim">Claim curator fees</button>
-    </div>
-    <label>Time (anvil)</label>
-    <div class="line">
-      <button class="ghost" data-skip="900">+15 min</button><button class="ghost" data-skip="2700">+45 min</button>
-      <button class="ghost" data-skip="7200">+2 h</button>
-    </div>
-    <div id="toast"></div>
-  </section>
+      <section class="card" id="playbookCard">
+        <div class="cardhead">
+          <h2>Session playbook</h2>
+          <span class="hint">Set by the curator, inside the venue's bounds</span>
+        </div>
+        <div class="playbook" id="playbook"></div>
+      </section>
 
-  <section class="panel full">
-    <h2>Hook events</h2>
-    <ul id="log"></ul>
-  </section>
-</main>
+      <section class="card" id="activityCard">
+        <div class="cardhead">
+          <h2>Activity</h2>
+          <span class="hint" id="activityHint">Swaps on the pool and what the hook did</span>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Time</th><th>Type</th><th>Details</th><th class="blk hide">Block</th></tr></thead>
+            <tbody id="activity"><tr><td colspan="4" class="none">No activity yet</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="col" id="sideCol">
+      <section class="card" id="swapCard">
+        <div class="swaphead">
+          <div class="seg" role="tablist" aria-label="Direction">
+            <button role="tab" aria-selected="true" data-dir="buy">Buy</button>
+            <button role="tab" aria-selected="false" data-dir="sell">Sell</button>
+          </div>
+          <span class="hint muted" style="font-size:13px" id="routeHint">via Afterbell hook</span>
+        </div>
+        <div class="field sell">
+          <label for="amountIn">Sell</label>
+          <div class="row">
+            <input id="amountIn" inputmode="decimal" autocomplete="off" placeholder="0" value="20000">
+            <span class="token" id="tokIn"></span>
+          </div>
+          <div class="foot"><span id="inUsd" class="num">&nbsp;</span><span id="inBal" class="num"></span></div>
+        </div>
+        <button class="flip" id="flip" aria-label="Switch direction">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+        </button>
+        <div class="field buy">
+          <label>Buy</label>
+          <div class="row">
+            <div class="out num dim" id="amountOut">0</div>
+            <span class="token" id="tokOut"></span>
+          </div>
+          <div class="foot"><span id="outUsd" class="num">&nbsp;</span><span id="outBal" class="num"></span></div>
+        </div>
+        <details class="details" id="details">
+          <summary><span class="num" id="rate">–</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <div class="rows">
+            <div class="r"><span>Fee</span><span class="num" id="dFee">–</span></div>
+            <div class="r"><span>Price vs oracle</span><span class="num" id="dImpact">–</span></div>
+            <div class="r"><span>Session</span><span id="dSession">–</span></div>
+            <div class="r"><span>Route</span><span>Uniswap v4 pool · Afterbell hook</span></div>
+          </div>
+        </details>
+        <button class="cta" id="swapBtn" disabled>Enter an amount</button>
+        <div class="note" id="swapNote" hidden></div>
+      </section>
+
+      <section class="card">
+        <div class="cardhead"><h2>Vault</h2><span class="hint">Valued at the oracle price</span></div>
+        <div class="stat"><div class="k">Total value locked</div><div class="v num" id="tvl">–</div></div>
+        <div class="split" id="split"><div style="flex-grow:1;background:var(--accent)"></div><div style="flex-grow:1;background:var(--s2)"></div></div>
+        <div class="splitlabels num"><span id="bal0">–</span><span id="bal1">–</span></div>
+        <div class="kv">
+          <div class="r"><span>Your share</span><span class="num" id="myShare">–</span></div>
+          <div class="r"><span>Performance fee</span><span class="num" id="perf">–</span></div>
+          <div class="r"><span>Curator fees owed</span>
+            <span style="display:flex;align-items:center;gap:10px"><span class="num" id="owed">–</span><button class="smallbtn accent" id="claim">Claim</button></span></div>
+        </div>
+      </section>
+
+      <section class="card" id="controls">
+        <div class="cardhead"><h2>Market controls</h2><span class="tag">Local demo</span></div>
+        <div class="ctl">
+          <div class="who"><b>Oracle report</b><span>Chainlink Data Streams v11 format</span></div>
+          <div class="statuses" id="statuses"></div>
+          <div class="priceinput">
+            <div class="box"><span>$</span><input id="price" inputmode="decimal" aria-label="Report price in USD"></div>
+            <button class="primary" id="publish">Publish</button>
+          </div>
+          <div class="nudges" id="nudges"></div>
+          <div class="reportline" id="reportLine"></div>
+        </div>
+        <div class="ctl">
+          <div class="switchrow">
+            <div><div class="who" style="margin:0"><b>Trading halt</b></div>
+              <p style="margin-top:2px">The halt relay mirrors exchange halts. Trading stops; LPs can still withdraw.</p></div>
+            <button class="switch" id="haltSwitch" role="switch" aria-checked="false" aria-label="Trading halt"></button>
+          </div>
+        </div>
+        <div class="ctl">
+          <div class="who"><b>Keeper</b><span>anyone can call</span></div>
+          <button class="smallbtn" id="poke" style="width:100%">Poke: rebalance now</button>
+          <p>Swaps rebalance on their own. A poke records a session change when nobody trades.</p>
+        </div>
+        <div class="ctl">
+          <div class="who"><b>Clock</b><span id="chainTime" class="num"></span></div>
+          <div class="timebtns">
+            <button class="smallbtn" data-skip="900">+15 min</button>
+            <button class="smallbtn" data-skip="2700">+45 min</button>
+            <button class="smallbtn" data-skip="7200">+2 h</button>
+            <button class="smallbtn" data-skip="86400">+1 day</button>
+          </div>
+          <p id="clockHint">Reports older than 10 min are stale: the hook stops trading until a fresh one arrives.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <footer>Afterbell · a Uniswap v4 hook for tokenized-stock pools · <a href="https://github.com/bertankofon/uniswapv4-afterbell">source</a></footer>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
 
 <script type="module">
 import {
-  createPublicClient, createWalletClient, http, parseAbi, encodeAbiParameters, keccak256, pad, toHex, formatUnits,
-  decodeEventLog, decodeErrorResult, BaseError, ContractFunctionRevertedError
+  createPublicClient, createWalletClient, http, parseAbi, parseAbiItem, encodeAbiParameters, encodePacked, keccak256,
+  toHex, formatUnits, parseUnits, decodeEventLog, decodeErrorResult, BaseError, ContractFunctionRevertedError
 } from "https://esm.sh/viem@2.21.55";
 import { privateKeyToAccount } from "https://esm.sh/viem@2.21.55/accounts";
 
+// ------------------------------------------------------------------ setup
 const params = new URLSearchParams(location.search);
 const RPC = params.get("rpc") || "http://127.0.0.1:8545";
 // anvil's first default account: a public test key, only ever used against a local chain
 const ANVIL_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+const LOCAL = 31337;
+const CHAIN_NAMES = { 31337: "Anvil", 1301: "Unichain Sepolia", 84532: "Base Sepolia", 11155111: "Sepolia", 421614: "Arbitrum Sepolia" };
 
-const SESSIONS = ["REGULAR", "EXTENDED", "OVERNIGHT", "CLOSED", "HALTED", "REOPEN"];
-const SESSION_COLOR = ["--regular", "--extended", "--overnight", "--closed", "--halted", "--reopen"];
-const SESSION_NOTE = [
-  "Live exchange price: tight range, 0.30%",
-  "Pre/post-market: wider range, 0.50%",
-  "Overnight quotes are thin: wider range, 0.80%",
-  "Weekend, perps-derived price: widest range, 1.50%",
-  "No trading. LPs can still withdraw",
-  "Just reopened: wide range, surge fee decaying",
+const SESSIONS = [
+  { key: "REGULAR", name: "Regular hours", blurb: "Live exchange price: tight range, low fee" },
+  { key: "EXTENDED", name: "Pre / post-market", blurb: "Thinner quotes: wider range, higher fee" },
+  { key: "OVERNIGHT", name: "Overnight", blurb: "Thin overnight quotes: wider still" },
+  { key: "CLOSED", name: "Weekend", blurb: "Perps-derived estimate: widest range" },
+  { key: "HALTED", name: "Halted", blurb: "No trading. LPs can still withdraw" },
+  { key: "REOPEN", name: "Reopen", blurb: "Wide range, surge fee decaying" },
 ];
+const sc = (i) => `var(--s${i})`;
+// v11 marketStatus values the demo oracle can publish
+const STATUSES = [
+  { v: 2, label: "Regular", s: 0 }, { v: 1, label: "Pre-market", s: 1 }, { v: 3, label: "Post-market", s: 1 },
+  { v: 4, label: "Overnight", s: 2 }, { v: 5, label: "Weekend", s: 3 },
+];
+const STATUS_NAME = { 0: "Unknown", 1: "Pre-market", 2: "Regular", 3: "Post-market", 4: "Overnight", 5: "Closed" };
 
 const hookAbi = parseAbi([
   "function currentSnapshot() view returns ((uint8 session, uint8 market, uint256 price, uint256 spreadBps, uint160 sqrtPriceX96, int24 tick, uint64 until))",
@@ -163,6 +561,11 @@ const hookAbi = parseAbi([
   "function limitRange() view returns (int24 lower, int24 upper)",
   "function curatorFees0() view returns (uint128)",
   "function curatorFees1() view returns (uint128)",
+  "function effectivePerformanceFee() view returns (uint24)",
+  "function performanceFeeCap() view returns (uint24)",
+  "function maxStaleness() view returns (uint32)",
+  "function shares() view returns (address)",
+  "function effectiveParams(uint8 session) view returns ((bool enabled, uint24 fee, int24 halfWidth, int24 driftTicks))",
   "function poolKey() view returns (address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks)",
   "function halt()", "function resume()", "function poke()",
   "event SessionChanged(uint8 from, uint8 to)",
@@ -174,261 +577,787 @@ const hookAbi = parseAbi([
   "event Withdraw(address indexed owner, address indexed to, uint256 shares, uint256 amount0, uint256 amount1)",
   "event CuratorFeesClaimed(address indexed to, uint256 amount0, uint256 amount1)",
 ]);
+const swapEvent = parseAbiItem("event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)");
+const erc20Abi = parseAbi([
+  "function balanceOf(address) view returns (uint256)", "function totalSupply() view returns (uint256)",
+  "function symbol() view returns (string)", "function decimals() view returns (uint8)",
+]);
 const lensAbi = parseAbi(["function totalAmounts(address hook) view returns (uint256 total0, uint256 total1)"]);
 const managerAbi = parseAbi(["function extsload(bytes32 slot) view returns (bytes32)"]);
-const oracleAbi = parseAbi(["function push(uint32 status, uint256 mid, uint256 spreadBps)"]);
+const oracleAbi = parseAbi([
+  "function push(uint32 status, uint256 mid, uint256 spreadBps)",
+  "function latestReport() view returns ((int192 mid, int192 bid, int192 ask, uint64 lastSeenTimestampNs, uint32 marketStatus, uint32 observationsTimestamp, uint32 expiresAt))",
+]);
 const curatorAbi = parseAbi(["function claimFees() returns (uint256, uint256)"]);
 const routerAbi = parseAbi([
   "function swap((address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks) key, (bool zeroForOne, int256 amountSpecified, uint160 sqrtPriceLimitX96) params, (bool takeClaims, bool settleUsingBurn) testSettings, bytes hookData) payable returns (int256)",
 ]);
+const errorsAbi = parseAbi([
+  "error WrappedError(address target, bytes4 selector, bytes reason, bytes details)",
+  "error TradingHalted()", "error SessionDisabled(uint8 session)", "error PriceDeviation(int24 poolTick, int24 oracleTick)",
+  "error NotOwner()", "error NotVenue()", "error NotCurator()", "error NotHaltAuthority()", "error HaltedByVenue()",
+  "error Slippage()", "error ZeroShares()", "error NotAllowedLP(address account)",
+]);
+const ERROR_TEXT = {
+  TradingHalted: "Trading is halted",
+  SessionDisabled: "This session is switched off",
+  PriceDeviation: "Pool too far from the oracle",
+  NotHaltAuthority: "Only the halt relay or venue can do that",
+  HaltedByVenue: "The venue's halt can only be lifted by the venue",
+  NotCurator: "Only the curator can do that",
+};
 const MIN_SQRT = 4295128739n + 1n;
 const MAX_SQRT = 1461446703485210103287273052203988822378723970342n - 1n;
 
 const $ = (id) => document.getElementById(id);
-const pub = createPublicClient({ transport: http(RPC) });
-let wallet, account, d, key, poolId, stockIs0, chainId;
+const pub = createPublicClient({ transport: http(RPC), pollingInterval: 500 });
+const S = {}; // everything read from chain lives here
+let d, key, poolId, stockIs0, chainId, wallet, account, sharesAddr;
+let tok = { stock: {}, usd: {} };
+let dir = "buy";
+let chartMode = "price";
+const history = []; // {t, oracle, pool, session, label}
+const running = { oracle: null, pool: null, session: 0 };
+const blockTs = new Map();
 let lastLogBlock = 0n;
-const history = [];
+let activity = [];
+let busy = false;
 
-const usd = (x, dp = 2) => "$" + Number(x).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+// ------------------------------------------------------------------ formatting
+const usd = (x, dp = 2) => (x < 0 ? "-$" : "$") + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+const usdAuto = (x) => usd(x, Math.abs(x) >= 10000 ? 0 : 2);
+function amt(x) {
+  const a = Math.abs(x);
+  const dp = a === 0 ? 0 : a >= 1000 ? 2 : a >= 1 ? 4 : 6;
+  return x.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: dp });
+}
+const compact = (x) => (Math.abs(x) >= 1e6 ? x.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 }) : amt(x));
+const pct = (x, dp = 2) => (x * 100).toFixed(dp) + "%";
+const feePct = (f) => (Number(f) / 1e4).toFixed(2) + "%";
+const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const widthPct = (ticks) => "±" + ((Math.pow(1.0001, Number(ticks)) - 1) * 100).toFixed(1) + "%";
+function ago(sec) {
+  if (sec < 60) return "just now";
+  if (sec < 3600) return Math.floor(sec / 60) + "m ago";
+  if (sec < 86400) return Math.floor(sec / 3600) + "h ago";
+  return Math.floor(sec / 86400) + "d ago";
+}
+const chainClock = (t) => new Date(t * 1000).toLocaleString("en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+// Counts a number up/down to its new value.
+const tweens = new WeakMap();
+function setNum(el, value, fmt) {
+  const from = tweens.get(el)?.value;
+  tweens.set(el, { value });
+  if (from === undefined || !isFinite(from) || from === value || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = fmt(value); return; }
+  const t0 = performance.now(), dur = 450;
+  const step = (now) => {
+    if (tweens.get(el)?.value !== value) return;
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(from + (value - from) * e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// ------------------------------------------------------------------ icons
+function tokenIcon(symbol, isStock) {
+  const id = "g" + Math.random().toString(36).slice(2, 8);
+  if (!isStock) {
+    return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#2f8f5b"/><text x="16" y="21.5" text-anchor="middle" font-size="16" font-weight="600" fill="#fff" font-family="Inter, sans-serif">$</text></svg>`;
+  }
+  return `<svg viewBox="0 0 32 32"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7ac8"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+    <circle cx="16" cy="16" r="16" fill="url(#${id})"/><path d="M8 21l5-6 4 3 7-8" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function blockie(addr) {
+  const h = keccak256(addr);
+  const a = parseInt(h.slice(2, 5), 16) % 360, b = (a + 70 + parseInt(h.slice(5, 7), 16) % 90) % 360;
+  return `<svg class="avatar" viewBox="0 0 22 22"><defs><linearGradient id="av" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${a} 80% 62%)"/><stop offset="1" stop-color="hsl(${b} 75% 52%)"/></linearGradient></defs><circle cx="11" cy="11" r="11" fill="url(#av)"/></svg>`;
+}
+const ICON = {
+  ok: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17l9-10"/></svg>`,
+  err: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>`,
+  bell: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3c-3.4 0-6 2.7-6 6.2v3.9l-1.8 2.8c-.4.6.1 1.4.8 1.4h14c.7 0 1.2-.8.8-1.4L18 13.1V9.2C18 5.7 15.4 3 12 3Zm-2.6 16a2.7 2.7 0 0 0 5.2 0Z"/></svg>`,
+  info: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>`,
+};
+
+// ------------------------------------------------------------------ toasts
+function toast({ kind = "pending", title, body = "", ttl = 0 }) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  const set = (k, t, b) => {
+    el.innerHTML = `<div class="ic ${k}">${k === "pending" ? '<span class="spin"></span>' : ICON[k === "hook" ? "bell" : k]}</div><div><b>${esc(t)}</b><div class="body">${b}</div></div>`;
+  };
+  set(kind, title, body);
+  $("toasts").appendChild(el);
+  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 220); };
+  if (ttl) setTimeout(close, ttl);
+  return { update(k, t, b = "", ms = 6000) { set(k, t, b); if (ms) setTimeout(close, ms); }, close };
+}
+
+// ------------------------------------------------------------------ chain helpers
+function priceFromSqrt(sqrtP) { // USD per stock
+  const s = Number(sqrtP) / 2 ** 96, raw = s * s;
+  const scale = 10 ** (tok.stock.dec - tok.usd.dec);
+  return stockIs0 ? raw * scale : scale / raw;
+}
+const priceAtTick = (t) => { const raw = Math.pow(1.0001, Number(t)); const scale = 10 ** (tok.stock.dec - tok.usd.dec); return stockIs0 ? raw * scale : scale / raw; };
+const read = (address, abi, functionName, args) => pub.readContract({ address, abi, functionName, args });
+const poolStateSlot = () => BigInt(keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [poolId, 6n])));
+async function poolSqrtPrice() {
+  const word = await read(d.poolManager, managerAbi, "extsload", [toHex(poolStateSlot(), { size: 32 })]);
+  return BigInt(word) & ((1n << 160n) - 1n);
+}
+async function positionLiquidity(lower, upper, salt) {
+  if (lower === upper) return 0n;
+  const posKey = keccak256(encodePacked(["address", "int24", "int24", "bytes32"], [d.hook, lower, upper, toHex(salt, { size: 32 })]));
+  const slot = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [posKey, poolStateSlot() + 6n]));
+  const word = await read(d.poolManager, managerAbi, "extsload", [slot]);
+  return BigInt(word) & ((1n << 128n) - 1n);
+}
+function reason(e) {
+  if (!(e instanceof BaseError)) return String(e?.message || e);
+  const r = e.walk((x) => x instanceof ContractFunctionRevertedError);
+  const data = r?.data;
+  let name = data?.errorName, args = data?.args;
+  if (name === "WrappedError") {
+    try { const inner = decodeErrorResult({ abi: errorsAbi, data: args[2] }); name = inner.errorName; args = inner.args; }
+    catch { return "Reverted inside the hook"; }
+  }
+  if (name) return (ERROR_TEXT[name] || name) + (name === "SessionDisabled" ? ` (${SESSIONS[Number(args[0])]?.name})` : "");
+  return e.shortMessage || e.message;
+}
+async function ts(blockNumber) {
+  const k = blockNumber.toString();
+  if (!blockTs.has(k)) blockTs.set(k, Number((await pub.getBlock({ blockNumber })).timestamp));
+  return blockTs.get(k);
+}
+
+// ------------------------------------------------------------------ init
 async function init() {
   chainId = await pub.getChainId();
   const res = await fetch(`../deployments/${chainId}.json`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`no deployments/${chainId}.json: run script/DemoDeploy.s.sol first`);
+  if (!res.ok) throw new Error(`No deployments/${chainId}.json. Run script/DemoDeploy.s.sol first.`);
   d = await res.json();
-  const k = await pub.readContract({ address: d.hook, abi: hookAbi, functionName: "poolKey" });
+  const k = await read(d.hook, hookAbi, "poolKey");
   key = { currency0: k[0], currency1: k[1], fee: k[2], tickSpacing: k[3], hooks: k[4] };
   stockIs0 = key.currency0.toLowerCase() === d.stock.toLowerCase();
   poolId = keccak256(encodeAbiParameters(
     [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }],
     [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]));
-  if (chainId === 31337) {
+  const [ss, sd, us, ud, sh, maxStale] = await Promise.all([
+    read(d.stock, erc20Abi, "symbol"), read(d.stock, erc20Abi, "decimals"),
+    read(d.usd, erc20Abi, "symbol"), read(d.usd, erc20Abi, "decimals"),
+    read(d.hook, hookAbi, "shares"), read(d.hook, hookAbi, "maxStaleness"),
+  ]);
+  tok = { stock: { sym: ss, dec: Number(sd), addr: d.stock }, usd: { sym: us, dec: Number(ud), addr: d.usd } };
+  sharesAddr = sh;
+  S.maxStaleness = Number(maxStale);
+  $("clockHint").textContent = `Reports older than ${Math.round(S.maxStaleness / 60)} min are stale: the hook stops trading until a fresh one arrives.`;
+
+  const pair = `${tok.stock.sym} / ${tok.usd.sym}`;
+  $("pairName").textContent = pair; $("crumbPair").textContent = pair;
+  document.title = `${pair} · Afterbell`;
+  $("pairIcons").innerHTML = tokenIcon(tok.stock.sym, true) + tokenIcon(tok.usd.sym, false);
+  $("hookAddr").textContent = "Hook " + short(d.hook);
+  $("hookTag").onclick = async () => { try { await navigator.clipboard.writeText(d.hook); toast({ kind: "ok", title: "Hook address copied", body: d.hook, ttl: 2500 }); } catch {} };
+  $("netName").textContent = `${CHAIN_NAMES[chainId] || "Chain " + chainId}`;
+
+  if (chainId === LOCAL) {
     account = privateKeyToAccount(ANVIL_KEY);
     wallet = createWalletClient({ account, transport: http(RPC) });
+    $("acct").hidden = false;
+    $("acct").innerHTML = `${blockie(account.address)}<span class="addr">${short(account.address)}</span>`;
+    $("acct").title = "Anvil test account (venue, curator owner and LP in the demo)";
   } else {
-    document.querySelectorAll("#controls button, #controls input, #controls select").forEach((e) => (e.disabled = true));
-    $("toast").textContent = "Read-only on this chain.";
-  }
-  $("conn").textContent = `chain ${chainId} · hook ${d.hook.slice(0, 8)}…${d.hook.slice(-4)}`;
-  // Public RPCs limit log ranges: on a live network only read recent blocks.
-  if (chainId !== 31337) {
+    $("controls").hidden = true;
+    $("acct").hidden = false; $("acct").innerHTML = `<span class="faint">Read-only</span>`;
     const head = await pub.getBlockNumber();
-    lastLogBlock = head > 900n ? head - 900n : 0n; // e.g. sepolia.unichain.org allows 1,000 blocks per query
+    lastLogBlock = head > 900n ? head - 900n : 0n; // public RPCs cap log ranges (Unichain Sepolia: 1,000 blocks)
   }
+  renderStatic();
+  // Replay the hook's history so the chart and activity survive a reload.
+  for (let i = 0; i < 50; i++) { if (!(await refreshLog(true))) break; }
 }
 
-// USD per stock from a pool sqrtPriceX96 (stock 18 decimals, USD 6).
-function priceFromSqrt(sqrtP) {
-  const s = Number(sqrtP) / 2 ** 96;
-  const raw = s * s; // raw token1 per raw token0
-  return stockIs0 ? raw * 1e12 : 1e12 / raw;
-}
-const priceAtTick = (t) => { const raw = Math.pow(1.0001, t); return stockIs0 ? raw * 1e12 : 1e12 / raw; };
-
-async function poolSqrtPrice() {
-  const slot = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [poolId, 6n]));
-  const word = await pub.readContract({ address: d.poolManager, abi: managerAbi, functionName: "extsload", args: [slot] });
-  return BigInt(word) & ((1n << 160n) - 1n);
+function renderStatic() {
+  $("statuses").innerHTML = STATUSES.map((s) => `<button data-status="${s.v}" style="--sc:${sc(s.s)}" aria-pressed="false"><i></i>${s.label}</button>`).join("");
+  $("nudges").innerHTML = [-5, -1, 1, 3, 6].map((p) => `<button data-nudge="${p}">${p > 0 ? "+" : "−"}${Math.abs(p)}%</button>`).join("");
+  renderTokens();
 }
 
+// ------------------------------------------------------------------ reads
 async function refresh() {
-  const [snap, fee, halted, base, limit, f0, f1, totals, sqrtP, block] = await Promise.all([
-    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "currentSnapshot" }),
-    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "currentFee" }),
-    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "halted" }),
-    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "baseRange" }),
-    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "limitRange" }),
-    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "curatorFees0" }),
-    pub.readContract({ address: d.hook, abi: hookAbi, functionName: "curatorFees1" }),
-    pub.readContract({ address: d.lens, abi: lensAbi, functionName: "totalAmounts", args: [d.hook] }),
-    poolSqrtPrice(),
-    pub.getBlock(),
+  const [snap, fee, halted, base, limit, f0, f1, totals, sqrtP, block, perf, cap, report, ...rest] = await Promise.all([
+    read(d.hook, hookAbi, "currentSnapshot"), read(d.hook, hookAbi, "currentFee"), read(d.hook, hookAbi, "halted"),
+    read(d.hook, hookAbi, "baseRange"), read(d.hook, hookAbi, "limitRange"),
+    read(d.hook, hookAbi, "curatorFees0"), read(d.hook, hookAbi, "curatorFees1"),
+    read(d.lens, lensAbi, "totalAmounts", [d.hook]), poolSqrtPrice(), pub.getBlock(),
+    read(d.hook, hookAbi, "effectivePerformanceFee"), read(d.hook, hookAbi, "performanceFeeCap"),
+    read(d.oracle, oracleAbi, "latestReport"),
+    ...[0, 1, 2, 3, 4, 5].map((i) => read(d.hook, hookAbi, "effectiveParams", [i])),
+    read(sharesAddr, erc20Abi, "totalSupply"),
+    ...(account ? [read(sharesAddr, erc20Abi, "balanceOf", [account.address]), read(d.stock, erc20Abi, "balanceOf", [account.address]), read(d.usd, erc20Abi, "balanceOf", [account.address])] : []),
   ]);
-  const session = Number(snap.session);
-  const oracle = snap.price === 0n ? null : Number(formatUnits(snap.price, 18));
-  const pool = priceFromSqrt(sqrtP);
+  const sessionParams = rest.slice(0, 6), supply = rest[6];
+  const [myShares, myStock, myUsd] = account ? rest.slice(7) : [0n, 0n, 0n];
+  const [liqBase, liqLimit] = await Promise.all([positionLiquidity(base[0], base[1], 0n), positionLiquidity(limit[0], limit[1], 1n)]);
 
-  const badge = $("session");
-  badge.textContent = SESSIONS[session];
-  badge.style.background = `var(${SESSION_COLOR[session]})`;
-  let note = SESSION_NOTE[session];
-  if (session === 5) {
-    const left = Number(snap.until) - Number(block.timestamp);
-    note += left > 0 ? ` · ${Math.ceil(left / 60)} min left` : "";
-  }
-  $("sessionNote").textContent = note;
-  $("fee").textContent = (Number(fee) / 1e4).toFixed(2) + "%";
-  $("oracle").textContent = oracle === null ? "—" : usd(oracle);
-  $("pool").textContent = usd(pool);
-
+  Object.assign(S, {
+    session: Number(snap.session), market: Number(snap.market), until: Number(snap.until),
+    oracle: snap.price === 0n ? null : Number(formatUnits(snap.price, 18)), pool: priceFromSqrt(sqrtP),
+    fee: Number(fee), halted, base, limit, liqBase, liqLimit, now: Number(block.timestamp),
+    perf: Number(perf), cap: Number(cap), sessionParams, supply, myShares,
+    myStock: Number(formatUnits(myStock, tok.stock.dec)), myUsd: Number(formatUnits(myUsd, tok.usd.dec)),
+    report: { mid: Number(formatUnits(report.mid, 18)), status: Number(report.marketStatus), at: Number(report.observationsTimestamp) },
+  });
   const [st, us] = stockIs0 ? [totals[0], totals[1]] : [totals[1], totals[0]];
-  const stockAmt = Number(formatUnits(st, 18)), usdAmt = Number(formatUnits(us, 6));
-  const mark = oracle ?? pool;
-  $("value").textContent = usd(usdAmt + stockAmt * mark, 0);
-  $("holdings").textContent = `${stockAmt.toFixed(2)} stock + ${usd(usdAmt, 0)}`;
+  S.vaultStock = Number(formatUnits(st, tok.stock.dec)); S.vaultUsd = Number(formatUnits(us, tok.usd.dec));
   const [cs, cu] = stockIs0 ? [f0, f1] : [f1, f0];
-  $("curatorFees").textContent = `${Number(formatUnits(cs, 18)).toFixed(4)} stock + ${usd(Number(formatUnits(cu, 6)))}`;
-  $("halted").innerHTML = halted ? `<span style="color:var(--bad)">halted</span>` : "trading allowed";
+  S.owedStock = Number(formatUnits(cs, tok.stock.dec)); S.owedUsd = Number(formatUnits(cu, tok.usd.dec));
 
-  drawRanges(base, limit, oracle, pool);
-  const t = Number(block.timestamp);
+  running.oracle = S.oracle; running.pool = S.pool; running.session = S.session;
+  pushPoint(S.now, null);
+  render();
+}
+
+function pushPoint(t, label) {
+  if (running.pool == null) return; // the pool has no price before it is initialised
   const last = history[history.length - 1];
-  if (!last || last.t !== t || last.pool !== pool || last.oracle !== oracle || last.session !== session) {
-    history.push({ t, oracle, pool, session });
-    if (history.length > 400) history.shift();
-  }
-  drawHistory();
+  const same = last && last.oracle === running.oracle && Math.abs(last.pool - running.pool) < 1e-9 && last.session === running.session;
+  if (same && !label) return;
+  if (same && label && last.label) return;
+  if (same && label) { last.label = label; return; }
+  history.push({ t, oracle: running.oracle, pool: running.pool, session: running.session, label });
+  if (history.length > 300) history.shift();
 }
 
-function drawRanges(base, limit, oracle, pool) {
-  const W = 640, H = 120, padX = 30;
-  const ranges = [];
-  // Main range labels go above the bar, limit range labels below, so they never collide.
-  if (base[0] !== base[1]) ranges.push({ a: priceAtTick(base[0]), b: priceAtTick(base[1]), c: "var(--main)", y: 34, h: 26, ly: 29 });
-  if (limit[0] !== limit[1]) ranges.push({ a: priceAtTick(limit[0]), b: priceAtTick(limit[1]), c: "var(--limit)", y: 64, h: 14, ly: 92 });
-  const xs = ranges.flatMap((r) => [r.a, r.b]).concat([pool]).concat(oracle ? [oracle] : []);
-  let lo = Math.min(...xs), hi = Math.max(...xs);
-  const pad = (hi - lo) * 0.08 || hi * 0.05; lo -= pad; hi += pad;
-  const X = (p) => padX + (p - lo) / (hi - lo) * (W - 2 * padX);
-  let svg = "";
-  for (const r of ranges) {
-    const a = Math.min(r.a, r.b), b = Math.max(r.a, r.b);
-    svg += `<rect x="${X(a)}" y="${r.y}" width="${Math.max(2, X(b) - X(a))}" height="${r.h}" rx="3" fill="${r.c}"/>`;
-    svg += `<text x="${X(a)}" y="${r.ly}" text-anchor="start">${usd(a)}</text><text x="${X(b)}" y="${r.ly}" text-anchor="end">${usd(b)}</text>`;
+// ------------------------------------------------------------------ render
+function render() {
+  const s = SESSIONS[S.session];
+  const box = $("sessionBox");
+  box.style.setProperty("--sc", sc(S.session));
+  $("sessionName").textContent = s.name;
+  let sub = s.blurb;
+  if (S.session === 5 && S.until > S.now) sub = `Surge fee decaying · ${Math.ceil((S.until - S.now) / 60)} min left`;
+  const age = S.now - S.report.at;
+  if (S.session === 4 && !S.halted && age > S.maxStaleness) sub = `Oracle report is ${Math.floor(age / 60)} min old: waiting for a fresh one`;
+  $("sessionSub").textContent = sub;
+  setNum($("feeTag"), S.fee / 1e4, (x) => x.toFixed(2) + "%");
+
+  // big price
+  const shown = S.oracle ?? S.pool;
+  $("priceLabel").textContent = S.oracle === null ? "Pool price (no live oracle price)" : "Oracle price";
+  setNum($("bigPrice"), shown, (x) => usd(x));
+  if (S.oracle !== null) {
+    const dev = S.pool / S.oracle - 1;
+    const cls = Math.abs(dev) < 0.001 ? "good" : Math.abs(dev) < 0.01 ? "neutral" : "warn";
+    $("syncLine").innerHTML = `Pool <span class="num" style="color:var(--ink)">${usd(S.pool)}</span>
+      <span class="pill ${cls}">${Math.abs(dev) < 0.001 ? "in sync" : (dev > 0 ? "+" : "") + pct(dev)}</span>`;
+  } else {
+    $("syncLine").innerHTML = `<span class="pill bad">Trading paused</span>`;
   }
-  if (ranges.length === 0) svg += `<text x="${W / 2}" y="55" text-anchor="middle">no liquidity deployed</text>`;
-  svg += `<line x1="${X(pool)}" x2="${X(pool)}" y1="14" y2="96" stroke="var(--pool)" stroke-width="2.5" stroke-dasharray="5 3"/>`;
-  svg += `<text x="${X(pool)}" y="110" text-anchor="middle" style="fill:var(--pool)">pool</text>`;
-  if (oracle) {
-    svg += `<line x1="${X(oracle)}" x2="${X(oracle)}" y1="14" y2="96" stroke="var(--oracle)" stroke-width="2"/>`;
-    svg += `<text x="${X(oracle)}" y="110" text-anchor="middle" style="fill:var(--ink)" dy="${Math.abs(X(oracle) - X(pool)) < 40 ? -98 : 0}">oracle</text>`;
-  }
-  $("ranges").innerHTML = svg;
+
+  renderPlaybook();
+  renderVault();
+  renderControls();
+  drawChart();
+  updateSwapStatic();
+  $("chainTime").textContent = chainClock(S.now);
+  $("banner").classList.remove("on");
 }
 
-function drawHistory() {
-  const W = 640, H = 170, padL = 48, padR = 10, padT = 10, padB = 22;
-  if (history.length < 2) { $("history").innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">waiting for changes…</text>`; return; }
-  const vals = history.flatMap((h) => [h.pool].concat(h.oracle ? [h.oracle] : []));
+function renderPlaybook() {
+  $("playbook").innerHTML = SESSIONS.map((s, i) => {
+    const p = S.sessionParams[i];
+    const now = S.session === i;
+    let fee = p.enabled ? feePct(p.fee) : "off", width = p.enabled ? widthPct(p.halfWidth) : "–", desc = s.blurb;
+    if (i === 4) { fee = "—"; width = "pulled"; desc = "Liquidity out of the pool, no swaps. Withdrawals still work."; }
+    if (i === 5) { fee = now ? feePct(S.fee) : "surge"; desc = "Wide range and a surge fee that decays back to the session's fee."; }
+    return `<div class="play ${now ? "now" : ""} ${p.enabled || i === 4 ? "" : "off"}" style="--sc:${sc(i)}">
+      <div class="h"><i></i>${s.name}<span class="now-tag">NOW</span></div>
+      <div class="vals"><div>Fee<b class="num">${fee}</b></div><div>Range<b class="num">${width}</b></div></div>
+      <div class="desc">${desc}</div></div>`;
+  }).join("");
+}
+
+function renderVault() {
+  const mark = S.oracle ?? S.pool;
+  const vs = S.vaultStock * mark, vu = S.vaultUsd;
+  setNum($("tvl"), vs + vu, (x) => usd(x, 0));
+  const kids = $("split").children;
+  kids[0].style.flexGrow = Math.max(vs, 0.0001); kids[1].style.flexGrow = Math.max(vu, 0.0001);
+  $("bal0").innerHTML = `${tokenIcon(tok.stock.sym, true)}${amt(S.vaultStock)} ${esc(tok.stock.sym)}`;
+  $("bal1").innerHTML = `${tokenIcon(tok.usd.sym, false)}${amt(S.vaultUsd)} ${esc(tok.usd.sym)}`;
+  $("myShare").textContent = S.supply > 0n ? pct(Number(S.myShares * 1000000n / S.supply) / 1e6, 2) : "–";
+  $("perf").innerHTML = `${feePct(S.perf)} <span class="faint">of swap fees, cap ${(S.cap / 1e4).toFixed(0)}%</span>`;
+  $("owed").textContent = S.owedStock + S.owedUsd > 0 ? `${amt(S.owedStock)} ${tok.stock.sym} + ${usd(S.owedUsd)}` : "nothing yet";
+}
+
+function renderControls() {
+  if (!account) return;
+  document.querySelectorAll("#statuses button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.status) === (S.pickedStatus ?? S.report.status))));
+  if (document.activeElement !== $("price") && !S.priceTouched) $("price").value = (S.report.mid || S.pool).toFixed(2);
+  const age = S.now - S.report.at, stale = age > S.maxStaleness;
+  $("reportLine").innerHTML = `<span class="faint">Last report</span> ${STATUS_NAME[S.report.status] || "?"} · <span class="num">${usd(S.report.mid)}</span> ·
+    <span class="pill ${stale ? "warn" : "neutral"}" style="padding:1px 7px;border-radius:7px">${stale ? "stale, " : ""}${ago(age)}</span>`;
+  $("haltSwitch").setAttribute("aria-checked", String(S.halted));
+}
+
+// ------------------------------------------------------------------ charts
+function setLegend() {
+  if (chartMode === "price") {
+    const seen = [...new Set(history.map((h) => h.session))];
+    $("legend").innerHTML = `<span><i style="background:var(--oracle)"></i>Oracle</span><span><i style="background:var(--pool)"></i>Pool</span>` +
+      seen.map((i) => `<span><i class="sq" style="background:${sc(i)}"></i>${SESSIONS[i].name}</span>`).join("");
+  } else {
+    $("legend").innerHTML = `<span><i class="sq" style="background:var(--accent)"></i>Main range</span><span><i class="sq" style="background:var(--limit)"></i>Limit range (leftover inventory)</span>
+      <span><i style="background:var(--oracle)"></i>Oracle</span><span><i style="background:var(--pool)"></i>Pool</span>`;
+  }
+}
+
+function drawChart() {
+  setLegend();
+  if (chartMode === "price") drawPrice(); else drawLiquidity();
+}
+
+function drawPrice() {
+  const box = $("chart"), svg = $("chartSvg");
+  const W = box.clientWidth, H = box.clientHeight, pl = 4, pr = 64, pt = 14, pb = 30;
+  const pts = history.slice(-160);
+  $("chartEmpty").hidden = pts.length >= 2;
+  if (pts.length < 2) { svg.innerHTML = ""; $("chartEmpty").textContent = "Waiting for the first price change…"; return; }
+  const vals = pts.flatMap((h) => [h.pool].concat(h.oracle != null ? [h.oracle] : []));
   let lo = Math.min(...vals), hi = Math.max(...vals);
-  const pad = (hi - lo) * 0.1 || hi * 0.01; lo -= pad; hi += pad;
-  const n = history.length;
-  const X = (i) => padL + i / (n - 1) * (W - padL - padR);
-  const Y = (p) => padT + (hi - p) / (hi - lo) * (H - padT - padB);
-  let svg = "";
-  for (let i = 0; i < n - 1; i++) {
-    svg += `<rect x="${X(i)}" y="${padT}" width="${X(i + 1) - X(i) + 0.5}" height="${H - padT - padB}" fill="var(${SESSION_COLOR[history[i].session]})" opacity=".12"/>`;
+  const pad = (hi - lo) * 0.18 || hi * 0.01; lo -= pad; hi += pad;
+  const n = pts.length, plotW = W - pl - pr, plotH = H - pt - pb;
+  // The last point gets a short "now" segment so the current values are visible as lines.
+  const X = (i) => pl + (Math.min(i, n - 0.6) / (n - 0.6)) * plotW, Y = (p) => pt + ((hi - p) / (hi - lo)) * plotH;
+  let g = `<defs><linearGradient id="fillPool" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--pool)" stop-opacity=".22"/><stop offset="1" stop-color="var(--pool)" stop-opacity="0"/></linearGradient></defs>`;
+  for (let k = 0; k <= 4; k++) {
+    const p = lo + ((hi - lo) * k) / 4;
+    g += `<line x1="${pl}" x2="${W - pr}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)" stroke-dasharray="2 4"/><text x="${W - pr + 10}" y="${Y(p) + 4}" class="num">${usd(p)}</text>`;
   }
-  for (let k = 0; k <= 3; k++) {
-    const p = lo + (hi - lo) * k / 3;
-    svg += `<line x1="${padL}" x2="${W - padR}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${padL - 6}" y="${Y(p) + 4}" text-anchor="end">${usd(p, 0)}</text>`;
+  // session strip
+  for (let i = 0; i < n; i++) {
+    const x0 = i === 0 ? pl : (X(i - 1) + X(i)) / 2, x1 = i === n - 1 ? W - pr : (X(i) + X(i + 1)) / 2;
+    g += `<rect x="${x0}" y="${H - pb + 12}" width="${Math.max(0, x1 - x0 - 1)}" height="6" rx="3" fill="${sc(pts[i].session)}" opacity=".85"/>`;
   }
-  const path = (f) => history.map((h, i) => (f(h) == null ? null : `${X(i)},${Y(f(h))}`)).filter(Boolean).join(" ");
-  svg += `<polyline points="${path((h) => h.oracle)}" fill="none" stroke="var(--oracle)" stroke-width="2"/>`;
-  svg += `<polyline points="${path((h) => h.pool)}" fill="none" stroke="var(--pool)" stroke-width="2" stroke-dasharray="5 3"/>`;
-  $("history").innerHTML = svg;
+  // step paths (prices change in jumps)
+  const step = (f) => {
+    let dpath = "", on = false;
+    pts.forEach((h, i) => {
+      const v = f(h);
+      if (v == null) { on = false; return; }
+      if (!on) { dpath += `M${X(i)},${Y(v)}`; on = true; } else dpath += `H${X(i)}V${Y(v)}`;
+      if (i === n - 1 || f(pts[i + 1]) == null) dpath += `H${X(i + 1)}`; // a value holds until the next point (or now)
+    });
+    return dpath;
+  };
+  const poolPath = step((h) => h.pool);
+  g += `<path d="${poolPath}V${H - pb}H${pl}Z" fill="url(#fillPool)" stroke="none"/>`;
+  g += `<path d="${step((h) => h.oracle)}" fill="none" stroke="var(--oracle)" stroke-width="1.6" stroke-dasharray="4 4" opacity=".9"/>`;
+  g += `<path d="${poolPath}" fill="none" stroke="var(--pool)" stroke-width="2.2" stroke-linejoin="round"/>`;
+  const last = pts[n - 1];
+  g += `<circle cx="${X(n)}" cy="${Y(last.pool)}" r="4" fill="var(--pool)" stroke="var(--surface)" stroke-width="2"/>`;
+  if (last.oracle != null) g += `<circle cx="${X(n)}" cy="${Y(last.oracle)}" r="3.5" fill="var(--oracle)" stroke="var(--surface)" stroke-width="2"/>`;
+  g += `<g id="hover" style="display:none"><line id="hl" y1="${pt}" y2="${H - pb}" stroke="var(--line-2)"/>
+    <circle id="hdo" r="4" fill="var(--oracle)" stroke="var(--surface)" stroke-width="2"/><circle id="hdp" r="4.5" fill="var(--pool)" stroke="var(--surface)" stroke-width="2"/></g>
+    <rect id="hit" x="${pl}" y="0" width="${plotW}" height="${H}" fill="transparent"/>`;
+  svg.innerHTML = g;
+
+  const tip = $("tip");
+  const hit = svg.querySelector("#hit"), hv = svg.querySelector("#hover");
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.floor(((ev.clientX - r.left - pl) / plotW) * (n - 0.6))));
+    const h = pts[i];
+    hv.style.display = "";
+    svg.querySelector("#hl").setAttribute("x1", X(i)); svg.querySelector("#hl").setAttribute("x2", X(i));
+    const dp = svg.querySelector("#hdp"); dp.setAttribute("cx", X(i)); dp.setAttribute("cy", Y(h.pool));
+    const dO = svg.querySelector("#hdo");
+    if (h.oracle != null) { dO.style.display = ""; dO.setAttribute("cx", X(i)); dO.setAttribute("cy", Y(h.oracle)); } else dO.style.display = "none";
+    tip.innerHTML = `<div class="t"><span>${chainClock(h.t)}</span><span style="color:${sc(h.session)}">${SESSIONS[h.session].name}</span></div>
+      <div class="r"><span><i style="background:var(--oracle)"></i>Oracle</span><span class="num">${h.oracle != null ? usd(h.oracle) : "—"}</span></div>
+      <div class="r"><span><i style="background:var(--pool)"></i>Pool</span><span class="num">${usd(h.pool)}</span></div>
+      ${h.label ? `<div class="t" style="margin:6px 0 0">${esc(h.label)}</div>` : ""}`;
+    const x = Math.max(95, Math.min(W - 95, X(i)));
+    tip.style.left = x + "px"; tip.style.top = "6px"; tip.classList.add("on");
+  };
+  hit.addEventListener("mousemove", move);
+  hit.addEventListener("mouseleave", () => { hv.style.display = "none"; tip.classList.remove("on"); });
 }
 
-const EVENT_TEXT = {
-  SessionChanged: (a) => `market session ${SESSIONS[a.from]} → ${SESSIONS[a.to]}`,
-  ReopenStarted: (a) => `reopen window started (surge fee until ${new Date(Number(a.until) * 1000).toISOString().slice(11, 16)} UTC)`,
-  PriceMoved: (a) => `empty pool moved for free: ${usd(priceFromSqrt(a.fromSqrtPriceX96))} → ${usd(priceFromSqrt(a.toSqrtPriceX96))}`,
-  Rebalanced: (a) => {
-    if (a.baseLower === a.baseUpper) return `liquidity pulled (${SESSIONS[a.session]})`;
-    const [lo, hi] = [priceAtTick(a.baseLower), priceAtTick(a.baseUpper)].sort((x, y) => x - y);
-    return `re-centred for ${SESSIONS[a.session]} around ${usd(priceAtTick(a.tick))}: main range ${usd(lo)} – ${usd(hi)}`;
-  },
-  Halted: () => "halted by the halt relay / venue", Resumed: () => "resumed",
-  Deposit: () => "LP deposit", Withdraw: () => "LP withdrawal",
-  CuratorFeesClaimed: () => "curator fees claimed",
+function drawLiquidity() {
+  const box = $("chart"), svg = $("chartSvg");
+  const W = box.clientWidth, H = box.clientHeight, pl = 8, pr = 8, pt = 34, pb = 30;
+  $("chartEmpty").hidden = true;
+  const ranges = [];
+  const add = (r, L, fill, name) => {
+    if (r[0] === r[1] || L === 0n) return;
+    const [a, b] = [priceAtTick(r[0]), priceAtTick(r[1])].sort((x, y) => x - y);
+    ranges.push({ a, b, L: Number(L), fill, name });
+  };
+  add(S.base, S.liqBase, "var(--accent)", "Main range");
+  add(S.limit, S.liqLimit, "var(--limit)", "Limit range");
+  if (!ranges.length) {
+    svg.innerHTML = ""; $("chartEmpty").hidden = false;
+    $("chartEmpty").textContent = S.halted || S.session === 4 ? "Liquidity pulled: the market is halted" : "No liquidity deployed";
+    return;
+  }
+  const xs = ranges.flatMap((r) => [r.a, r.b]).concat([S.pool]).concat(S.oracle ? [S.oracle] : []);
+  let lo = Math.min(...xs), hi = Math.max(...xs);
+  // Show the price axis well beyond the ranges, so their width reads at a glance.
+  const pad = (hi - lo) * 0.45; lo = Math.max(0, lo - pad); hi += pad;
+  const plotW = W - pl - pr, plotH = H - pt - pb - 20;
+  const X = (p) => pl + ((p - lo) / (hi - lo)) * plotW;
+  const bars = Math.max(30, Math.floor(plotW / 9)), bw = plotW / bars;
+  const maxL = Math.max(...ranges.map((r) => r.L)) + (ranges.length > 1 ? Math.min(...ranges.map((r) => r.L)) : 0);
+  let g = `<rect x="${X(ranges[0].a)}" y="${pt - 6}" width="${X(ranges[0].b) - X(ranges[0].a)}" height="${H - pb - pt + 6}" fill="var(--accent-soft)" opacity=".6"/>`;
+  for (let i = 0; i < bars; i++) {
+    const p = lo + ((i + 0.5) / bars) * (hi - lo);
+    let y = H - pb;
+    for (const r of ranges) {
+      if (p < r.a || p > r.b) continue;
+      const h = Math.max(2, (r.L / maxL) * plotH);
+      y -= h;
+      g += `<rect x="${pl + i * bw + 1.5}" y="${y}" width="${Math.max(1, bw - 3)}" height="${h - 1}" rx="2" fill="${r.fill}"><title>${r.name}</title></rect>`;
+    }
+  }
+  g += `<line x1="${pl}" x2="${W - pr}" y1="${H - pb}" y2="${H - pb}" stroke="var(--line-2)"/>`;
+  for (let k = 0; k <= 4; k++) {
+    const p = lo + ((hi - lo) * k) / 4;
+    g += `<text x="${X(p)}" y="${H - pb + 18}" text-anchor="${k === 0 ? "start" : k === 4 ? "end" : "middle"}" class="num">${usd(p)}</text>`;
+  }
+  const main = ranges[0];
+  for (const [p, anchor] of [[main.a, "end"], [main.b, "start"]]) {
+    g += `<line x1="${X(p)}" x2="${X(p)}" y1="${pt - 6}" y2="${H - pb}" stroke="var(--accent)" stroke-opacity=".5" stroke-dasharray="2 3"/>`;
+    g += `<text x="${X(p) + (anchor === "end" ? -6 : 6)}" y="${pt}" text-anchor="${anchor}" style="fill:var(--ink-2)" class="num">${anchor === "end" ? "Min" : "Max"} ${usd(p)}</text>`;
+  }
+  const marker = (p, color, label, dash, dy) => {
+    g += `<line x1="${X(p)}" x2="${X(p)}" y1="${pt + 8}" y2="${H - pb}" stroke="${color}" stroke-width="2" ${dash ? 'stroke-dasharray="4 3"' : ""}/>`;
+    const w = label.length * 6.4 + 16;
+    g += `<rect x="${X(p) - w / 2}" y="${pt + 10 + dy}" width="${w}" height="20" rx="10" fill="var(--surface-2)" stroke="${color}"/>`;
+    g += `<text x="${X(p)}" y="${pt + 24 + dy}" text-anchor="middle" style="fill:var(--ink);font-weight:500" class="num">${label}</text>`;
+  };
+  if (S.oracle) marker(S.oracle, "var(--oracle)", `Oracle ${usd(S.oracle)}`, false, 0);
+  marker(S.pool, "var(--pool)", `Pool ${usd(S.pool)}`, true, S.oracle && Math.abs(X(S.oracle) - X(S.pool)) < 140 ? 26 : 0);
+  svg.innerHTML = g;
+  $("tip").classList.remove("on");
+}
+
+new ResizeObserver(() => S.session !== undefined && drawChart()).observe($("chart"));
+document.querySelectorAll("[data-chart]").forEach((b) => (b.onclick = () => {
+  chartMode = b.dataset.chart;
+  document.querySelectorAll("[data-chart]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  drawChart();
+}));
+
+// ------------------------------------------------------------------ activity
+const KIND = {
+  buy: ["Buy", "var(--good)"], sell: ["Sell", "var(--bad)"], move: ["Free price move", "var(--accent)"],
+  rebal: ["Rebalance", "var(--accent)"], pull: ["Liquidity pulled", "var(--s4)"], session: ["Session", "var(--s2)"],
+  reopen: ["Reopen", "var(--s5)"], halt: ["Halt", "var(--s4)"], resume: ["Resume", "var(--s0)"],
+  deposit: ["Deposit", "var(--ink-2)"], withdraw: ["Withdraw", "var(--ink-2)"], claim: ["Curator claim", "var(--ink-2)"],
 };
 
-const items = [];
-async function refreshLog() {
+function describe(name, a) {
+  switch (name) {
+    case "Swap": {
+      const [ds, du] = stockIs0 ? [a.amount0, a.amount1] : [a.amount1, a.amount0];
+      const s = Math.abs(Number(formatUnits(ds, tok.stock.dec))), u = Math.abs(Number(formatUnits(du, tok.usd.dec)));
+      const buy = ds > 0n;
+      return { kind: buy ? "buy" : "sell", text: buy ? `${amt(s)} ${tok.stock.sym} for ${usd(u)} · fee ${feePct(a.fee)}` : `${amt(s)} ${tok.stock.sym} for ${usd(u)} · fee ${feePct(a.fee)}` };
+    }
+    case "PriceMoved": return { kind: "move", text: `Empty pool moved ${usd(priceFromSqrt(a.fromSqrtPriceX96))} → ${usd(priceFromSqrt(a.toSqrtPriceX96))} at no cost: nothing to trade against` };
+    case "Rebalanced": {
+      if (a.baseLower === a.baseUpper) return { kind: "pull", text: `${SESSIONS[a.session].name}: all liquidity taken out of the pool` };
+      const [lo, hi] = [priceAtTick(a.baseLower), priceAtTick(a.baseUpper)].sort((x, y) => x - y);
+      return { kind: "rebal", text: `Re-centred for ${SESSIONS[a.session].name} around ${usd(priceAtTick(a.tick))}: ${usd(lo)} – ${usd(hi)}` };
+    }
+    case "SessionChanged": return { kind: "session", text: `${SESSIONS[a.from].name} → ${SESSIONS[a.to].name}` };
+    case "ReopenStarted": return { kind: "reopen", text: `Reopen window started: surge fee until ${new Date(Number(a.until) * 1000).toISOString().slice(11, 16)} UTC` };
+    case "Halted": return { kind: "halt", text: `Trading halted by ${short(a.by)}` };
+    case "Resumed": return { kind: "resume", text: `Trading resumed by ${short(a.by)}` };
+    case "Deposit": return { kind: "deposit", text: `LP deposit by ${short(a.sender)}` };
+    case "Withdraw": return { kind: "withdraw", text: `LP withdrawal by ${short(a.owner)}` };
+    case "CuratorFeesClaimed": return { kind: "claim", text: `Curator fees paid to ${short(a.to)}` };
+  }
+  return null;
+}
+
+function decodeLogs(hookLogs, swapLogs) {
+  const out = [];
+  for (const l of hookLogs) {
+    try { const ev = decodeEventLog({ abi: hookAbi, data: l.data, topics: l.topics }); out.push({ l, name: ev.eventName, args: ev.args }); } catch {}
+  }
+  for (const l of swapLogs) {
+    if (l.args.sender.toLowerCase() === d.hook.toLowerCase()) continue; // the hook's own 1-wei price move
+    out.push({ l, name: "Swap", args: l.args });
+  }
+  out.sort((x, y) => (x.l.blockNumber === y.l.blockNumber ? x.l.logIndex - y.l.logIndex : Number(x.l.blockNumber - y.l.blockNumber)));
+  return out;
+}
+
+// Applies one event to the running chart state. Returns a short chart label.
+function apply(ev) {
+  const a = ev.args;
+  switch (ev.name) {
+    case "SessionChanged": running.session = Number(a.to); if (Number(a.to) === 4) running.oracle = null; return "Session change";
+    case "ReopenStarted": running.session = 5; return "Reopen";
+    case "Rebalanced":
+      running.session = Number(a.session);
+      if (a.baseLower !== a.baseUpper) {
+        running.oracle = priceAtTick(a.tick);
+        running.pool ??= running.oracle; // the first rebalance happens right after the pool is initialised at the oracle price
+      }
+      return "Rebalance";
+    case "PriceMoved": running.pool = priceFromSqrt(a.toSqrtPriceX96); return "Free price move";
+    case "Swap": running.pool = priceFromSqrt(a.sqrtPriceX96); return ev.d.kind === "buy" ? "Buy" : "Sell";
+  }
+  return null;
+}
+
+async function refreshLog(seeding = false) {
   const head = await pub.getBlockNumber();
-  if (head < lastLogBlock) return;
+  if (head < lastLogBlock) return false;
   const to = head - lastLogBlock > 900n ? lastLogBlock + 900n : head;
-  const logs = await pub.getLogs({ address: d.hook, fromBlock: lastLogBlock, toBlock: to });
+  const [hookLogs, swapLogs] = await Promise.all([
+    pub.getLogs({ address: d.hook, fromBlock: lastLogBlock, toBlock: to }),
+    pub.getLogs({ address: d.poolManager, event: swapEvent, args: { id: poolId }, fromBlock: lastLogBlock, toBlock: to }),
+  ]);
   lastLogBlock = to + 1n;
-  for (const l of logs) {
-    try {
-      const ev = decodeEventLog({ abi: hookAbi, data: l.data, topics: l.topics });
-      const f = EVENT_TEXT[ev.eventName];
-      if (f) items.unshift(`<li><span class="t">#${l.blockNumber}</span>${f(ev.args)}</li>`);
-    } catch {}
+  const evs = decodeLogs(hookLogs, swapLogs);
+  let lastTx = null, lastLabel = null, lastT = 0;
+  for (const ev of evs) {
+    ev.d = describe(ev.name, ev.args);
+    if (!ev.d) continue;
+    const t = await ts(ev.l.blockNumber);
+    if (lastTx && ev.l.transactionHash !== lastTx) pushPoint(lastT, lastLabel);
+    const label = apply(ev);
+    if (label) { lastLabel = label === "Session change" && lastLabel ? lastLabel : label; }
+    lastTx = ev.l.transactionHash; lastT = t;
+    activity.unshift({ t, block: ev.l.blockNumber, tx: ev.l.transactionHash, ...ev.d, fresh: !seeding });
   }
-  $("log").innerHTML = items.slice(0, 60).join("");
+  if (lastTx) pushPoint(lastT, lastLabel);
+  if (activity.length > 120) activity = activity.slice(0, 120);
+  if (evs.length || seeding) renderActivity();
+  return to < head;
 }
 
-const errorsAbi = parseAbi([
-  "error WrappedError(address target, bytes4 selector, bytes reason, bytes details)",
-  "error TradingHalted()", "error SessionDisabled(uint8 session)", "error PriceDeviation(int24 poolTick, int24 oracleTick)",
-  "error NotOwner()", "error NotVenue()", "error NotHaltAuthority()", "error HaltedByVenue()",
-]);
-
-function reason(e) {
-  if (!(e instanceof BaseError)) return String(e);
-  const r = e.walk((x) => x instanceof ContractFunctionRevertedError);
-  const decoded = r?.data;
-  if (decoded?.errorName === "WrappedError") {
-    // The PoolManager wraps a hook's revert: show the hook's own error.
-    try {
-      const inner = decodeErrorResult({ abi: errorsAbi, data: decoded.args[2] });
-      return inner.errorName + (inner.args?.length ? `(${inner.args.map((x) => SESSIONS[Number(x)] ?? x).join(", ")})` : "");
-    } catch { return "reverted inside the hook"; }
-  }
-  return decoded?.errorName || e.shortMessage || e.message;
+function renderActivity() {
+  const now = S.now || Math.max(0, ...activity.map((x) => x.t));
+  if (!activity.length) { $("activity").innerHTML = `<tr><td colspan="4" class="none">No activity yet</td></tr>`; return; }
+  $("activity").innerHTML = activity.slice(0, 60).map((x) => {
+    const [label, color] = KIND[x.kind];
+    return `<tr class="${x.fresh ? "fresh" : ""}"><td class="time" title="${chainClock(x.t)}">${ago(Math.max(0, now - x.t))}</td>
+      <td><span class="kind"><i style="background:${color}"></i>${label}</span></td>
+      <td class="num">${esc(x.text)}</td><td class="blk hide num" title="${x.tx}">#${x.block}</td></tr>`;
+  }).join("");
+  activity.forEach((x) => (x.fresh = false));
 }
 
-async function send(label, req) {
-  const toast = $("toast");
-  toast.style.color = "var(--muted)"; toast.textContent = `${label}…`;
-  try {
-    await pub.simulateContract({ ...req, abi: [...req.abi, ...errorsAbi], account });
-    const hash = await wallet.writeContract({ ...req, chain: null, gas: 3_000_000n });
-    const rc = await pub.waitForTransactionReceipt({ hash });
-    if (rc.status !== "success") throw new Error("reverted");
-    toast.style.color = "var(--good)"; toast.textContent = `${label}: done (gas ${rc.gasUsed.toLocaleString()})`;
-  } catch (e) {
-    toast.style.color = "var(--bad)"; toast.textContent = `${label} reverted: ${reason(e)}`;
-  }
-  await tick();
+// ------------------------------------------------------------------ swap
+function inTok() { return dir === "buy" ? tok.usd : tok.stock; }
+function outTok() { return dir === "buy" ? tok.stock : tok.usd; }
+function renderTokens() {
+  $("tokIn").innerHTML = tokenIcon(inTok().sym, dir === "sell") + esc(inTok().sym);
+  $("tokOut").innerHTML = tokenIcon(outTok().sym, dir === "buy") + esc(outTok().sym);
 }
-
-function swapReq(zeroForOne, amountIn) {
+function parseIn() {
+  const v = $("amountIn").value.replace(/,/g, "").trim();
+  if (!v || isNaN(Number(v)) || Number(v) <= 0) return null;
+  try { return parseUnits(v, inTok().dec); } catch { return null; }
+}
+function swapReq(amountIn) {
+  const zeroForOne = dir === "buy" ? !stockIs0 : stockIs0;
   return { address: d.router, abi: routerAbi, functionName: "swap", args: [key,
     { zeroForOne, amountSpecified: -amountIn, sqrtPriceLimitX96: zeroForOne ? MIN_SQRT : MAX_SQRT },
     { takeClaims: false, settleUsingBurn: false }, "0x"] };
 }
-
-function wire() {
-  $("push").onclick = () => {
-    const cents = BigInt(Math.round(Number($("price").value) * 100));
-    send("publish oracle report", { address: d.oracle, abi: oracleAbi, functionName: "push", args: [Number($("status").value), cents * 10n ** 16n, 10n] });
-  };
-  $("buy").onclick = () => send("buy", swapReq(!stockIs0, BigInt(Math.round(Number($("usdIn").value))) * 10n ** 6n));
-  $("sell").onclick = () => send("sell", swapReq(stockIs0, BigInt(Math.round(Number($("stockIn").value))) * 10n ** 18n));
-  $("halt").onclick = () => send("halt", { address: d.hook, abi: hookAbi, functionName: "halt" });
-  $("resume").onclick = () => send("resume", { address: d.hook, abi: hookAbi, functionName: "resume" });
-  $("poke").onclick = () => send("poke", { address: d.hook, abi: hookAbi, functionName: "poke" });
-  $("claim").onclick = () => send("claim curator fees", { address: d.curator, abi: curatorAbi, functionName: "claimFees" });
-  document.querySelectorAll("[data-skip]").forEach((b) => (b.onclick = async () => {
-    await pub.request({ method: "evm_increaseTime", params: [toHex(Number(b.dataset.skip))] });
-    await pub.request({ method: "evm_mine", params: [] });
-    $("toast").style.color = "var(--muted)"; $("toast").textContent = `+${Number(b.dataset.skip) / 60} min`;
-    await tick();
-  }));
+function updateSwapStatic() {
+  if (!S.now) return;
+  const bal = dir === "buy" ? S.myUsd : S.myStock;
+  $("inBal").innerHTML = account ? `Balance ${compact(bal)}<button id="max">Max</button>` : "";
+  const mx = $("max"); if (mx) mx.onclick = () => { $("amountIn").value = String(Math.floor(bal * 100) / 100); quoteSoon(); };
+  $("outBal").textContent = account ? `Balance ${compact(dir === "buy" ? S.myStock : S.myUsd)}` : "";
+  $("dSession").innerHTML = `<span style="color:${sc(S.session)}">${SESSIONS[S.session].name}</span>`;
+  $("dFee").textContent = `${feePct(S.fee)}${S.session === 5 ? " · surge, decaying" : ""}`;
+  const v = Number($("amountIn").value.replace(/,/g, "")) || 0;
+  const mark = S.oracle ?? S.pool;
+  $("inUsd").textContent = v ? usd(dir === "buy" ? v : v * mark) : " ";
 }
 
+let quoteSeq = 0, quoteTimer = null, lastQuote = null;
+function quoteSoon(delay = 250) {
+  clearTimeout(quoteTimer);
+  $("amountOut").classList.add("loading");
+  quoteTimer = setTimeout(quote, delay);
+}
+async function quote() {
+  const seq = ++quoteSeq;
+  updateSwapStatic();
+  const amountIn = parseIn();
+  const btn = $("swapBtn"), out = $("amountOut"), note = $("swapNote");
+  btn.className = "cta"; note.hidden = true;
+  if (!amountIn) {
+    out.textContent = "0"; out.classList.add("dim"); out.classList.remove("loading");
+    $("outUsd").innerHTML = "&nbsp;"; $("rate").textContent = "Enter an amount to see a quote";
+    btn.disabled = true; btn.classList.add("idle"); btn.textContent = "Enter an amount"; lastQuote = null; return;
+  }
+  if (!account) { btn.disabled = true; btn.classList.add("idle"); btn.textContent = "Read-only network"; }
+  try {
+    const { result } = await pub.simulateContract({ ...swapReq(amountIn), abi: [...routerAbi, ...errorsAbi], account: account?.address ?? d.hook });
+    if (seq !== quoteSeq) return;
+    const a0 = BigInt.asIntN(128, result >> 128n), a1 = BigInt.asIntN(128, result);
+    const outRaw = (dir === "buy") === stockIs0 ? a0 : a1;
+    const o = Number(formatUnits(outRaw, outTok().dec)), i = Number(formatUnits(amountIn, inTok().dec));
+    const execPrice = dir === "buy" ? i / o : o / i; // USD per stock
+    lastQuote = { o, i, execPrice };
+    setNum(out, o, (x) => amt(x));
+    out.classList.remove("dim", "loading");
+    const mark = S.oracle ?? S.pool;
+    $("outUsd").textContent = usd(dir === "buy" ? o * mark : o);
+    $("rate").textContent = `1 ${tok.stock.sym} = ${usd(execPrice)}`;
+    const vs = S.oracle ? execPrice / S.oracle - 1 : null;
+    const worse = vs != null && (dir === "buy" ? vs : -vs);
+    $("dImpact").innerHTML = vs == null ? "—" : `<span style="color:${worse > 0.01 ? "var(--warn)" : "var(--ink)"}">${vs > 0 ? "+" : ""}${pct(vs)}</span>`;
+    if (account) { btn.disabled = false; btn.textContent = dir === "buy" ? `Buy ${tok.stock.sym}` : `Sell ${tok.stock.sym}`; }
+    if (S.oracle && Math.abs(S.pool / S.oracle - 1) > 0.002 && S.session !== 4) {
+      note.hidden = false;
+      note.innerHTML = `${ICON.info}<span>The pool is ${pct(Math.abs(S.pool / S.oracle - 1))} away from the oracle. If the gap exceeds the session's drift limit, the hook re-centres liquidity before this trade and the quote already reflects it.</span>`;
+    }
+  } catch (e) {
+    if (seq !== quoteSeq) return;
+    lastQuote = null;
+    out.textContent = "–"; out.classList.add("dim"); out.classList.remove("loading");
+    $("outUsd").innerHTML = "&nbsp;"; $("rate").textContent = "No quote"; $("dImpact").textContent = "—";
+    btn.disabled = true;
+    if (account) { btn.classList.add("bad"); btn.textContent = reason(e); } else { btn.classList.add("idle"); btn.textContent = "Read-only network"; }
+    if (S.session === 4) { note.hidden = false; note.innerHTML = `${ICON.info}<span>${S.halted ? "The halt relay has paused trading. LPs can still withdraw. When it resumes, the pool reopens with a wide range and a surge fee." : "No fresh oracle report: the hook pauses trading rather than quote a stale price. Publish a report below."}</span>`; }
+  }
+}
+
+$("amountIn").addEventListener("input", () => {
+  const el = $("amountIn");
+  el.value = el.value.replace(/[^\d.,]/g, "");
+  quoteSoon();
+});
+function setDir(nd) {
+  if (nd === dir) return;
+  const carry = lastQuote ? lastQuote.o : null;
+  dir = nd;
+  document.querySelectorAll("[data-dir]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.dir === dir)));
+  $("flip").classList.toggle("turn");
+  $("amountIn").value = carry ? String(Number(carry.toPrecision(6))) : dir === "buy" ? "20000" : "50";
+  renderTokens(); quoteSoon(0);
+}
+document.querySelectorAll("[data-dir]").forEach((b) => (b.onclick = () => setDir(b.dataset.dir)));
+$("flip").onclick = () => setDir(dir === "buy" ? "sell" : "buy");
+
+$("swapBtn").onclick = async () => {
+  const amountIn = parseIn();
+  if (!amountIn || !lastQuote) return;
+  const q = lastQuote;
+  const what = dir === "buy" ? `Buy ${amt(q.o)} ${tok.stock.sym}` : `Sell ${amt(q.i)} ${tok.stock.sym}`;
+  await send(what, swapReq(amountIn), (rc) => dir === "buy"
+    ? `Paid ${usd(q.i)} at ${usd(q.execPrice)} · fee ${feePct(S.fee)}`
+    : `Received ${usd(q.o)} at ${usd(q.execPrice)} · fee ${feePct(S.fee)}`);
+};
+
+// ------------------------------------------------------------------ transactions
+async function send(label, req, done) {
+  if (busy) return;
+  busy = true;
+  document.body.style.cursor = "progress";
+  const t = toast({ title: label, body: "Waiting for confirmation…" });
+  try {
+    await pub.simulateContract({ ...req, abi: [...req.abi, ...errorsAbi], account });
+    const hash = await wallet.writeContract({ ...req, chain: null, gas: 3_000_000n });
+    const rc = await pub.waitForTransactionReceipt({ hash });
+    if (rc.status !== "success") throw new Error("Transaction reverted");
+    t.update("ok", label, `${done ? done(rc) + "<br>" : ""}<span class="faint">Block #${rc.blockNumber} · ${Number(rc.gasUsed).toLocaleString()} gas</span>`);
+    hookStory(rc);
+  } catch (e) {
+    t.update("err", `${label} failed`, esc(reason(e)), 7000);
+  } finally {
+    busy = false; document.body.style.cursor = "";
+    await tick(); quoteSoon(0);
+  }
+}
+
+// Tells what the hook did inside a transaction: the part of Afterbell you cannot see in a normal pool.
+function hookStory(rc) {
+  const lines = [];
+  for (const l of rc.logs) {
+    if (l.address.toLowerCase() !== d.hook.toLowerCase()) continue;
+    try {
+      const ev = decodeEventLog({ abi: hookAbi, data: l.data, topics: l.topics });
+      if (["PriceMoved", "Rebalanced", "SessionChanged", "ReopenStarted"].includes(ev.eventName)) lines.push(describe(ev.eventName, ev.args).text);
+    } catch {}
+  }
+  if (lines.length) toast({ kind: "hook", title: "What the hook did", body: `<ul>${lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`, ttl: 9000 });
+}
+
+// ------------------------------------------------------------------ controls
+$("statuses").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-status]"); if (!b) return;
+  S.pickedStatus = Number(b.dataset.status); renderControls();
+});
+$("nudges").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-nudge]"); if (!b) return;
+  const v = Number($("price").value) || S.report.mid || S.pool;
+  $("price").value = (v * (1 + Number(b.dataset.nudge) / 100)).toFixed(2);
+  S.priceTouched = true;
+});
+$("price").addEventListener("input", () => (S.priceTouched = true));
+$("publish").onclick = async () => {
+  const p = Number($("price").value);
+  if (!(p > 0)) { toast({ kind: "err", title: "Enter a price", ttl: 3000 }); return; }
+  const status = S.pickedStatus ?? S.report.status ?? 2;
+  const cents = BigInt(Math.round(p * 100));
+  await send(`Publish ${STATUS_NAME[status]} report at ${usd(p)}`, { address: d.oracle, abi: oracleAbi, functionName: "push", args: [status, cents * 10n ** 16n, 10n] },
+    () => "The hook reads it on the next swap or poke");
+  S.priceTouched = false; S.pickedStatus = undefined;
+};
+$("haltSwitch").onclick = () => S.halted
+  ? send("Resume trading", { address: d.hook, abi: hookAbi, functionName: "resume" }, () => "The next observation opens a reopen window")
+  : send("Halt trading", { address: d.hook, abi: hookAbi, functionName: "halt" }, () => "Swaps revert; withdrawals still work");
+$("poke").onclick = () => send("Poke", { address: d.hook, abi: hookAbi, functionName: "poke" });
+$("claim").onclick = () => send("Claim curator fees", { address: d.curator, abi: curatorAbi, functionName: "claimFees" }, () => "Paid through the curator contract to its owner");
+document.querySelectorAll("[data-skip]").forEach((b) => (b.onclick = async () => {
+  const sec = Number(b.dataset.skip);
+  await pub.request({ method: "evm_increaseTime", params: [toHex(sec)] });
+  await pub.request({ method: "evm_mine", params: [] });
+  toast({ kind: "ok", title: `Clock moved ${b.textContent.trim()}`, body: "Anvil time travel", ttl: 2500 });
+  await tick(); quoteSoon(0);
+}));
+
+// ------------------------------------------------------------------ theme, nav
+function applyTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem("afterbell-theme", t); } catch {} if (S.now) drawChart(); }
+let saved = null; try { saved = localStorage.getItem("afterbell-theme"); } catch {}
+applyTheme(params.get("theme") || saved || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+$("theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+addEventListener("scroll", () => $("nav").classList.toggle("scrolled", scrollY > 4), { passive: true });
+
+// ------------------------------------------------------------------ loop
+let failing = false;
 async function tick() {
-  try { await refresh(); }
-  catch (e) { $("conn").textContent = "error: " + (e.shortMessage || e.message); }
-  try { await refreshLog(); } catch {}
+  try { await refreshLog(); await refresh(); renderActivity(); if (failing) { failing = false; $("net").classList.remove("bad"); } }
+  catch (e) {
+    failing = true; $("net").classList.add("bad");
+    $("banner").textContent = `Can't read the chain at ${RPC}: ${e.shortMessage || e.message}`; $("banner").classList.add("on");
+  }
 }
 
-init().then(() => { wire(); tick(); setInterval(tick, 2000); })
-  .catch((e) => { $("conn").textContent = e.message; });
+init()
+  .then(async () => { await tick(); quoteSoon(0); setInterval(tick, chainId === LOCAL ? 2000 : 6000); })
+  .catch((e) => {
+    $("net").classList.add("bad"); $("netName").textContent = "Not connected";
+    $("banner").innerHTML = `${esc(e.shortMessage || e.message)}<br><span style="color:var(--ink-2)">Start anvil and run script/DemoDeploy.s.sol (see the README), or pass <code>?rpc=</code> for another network.</span>`;
+    $("banner").classList.add("on");
+  });
 </script>
 </body>
 </html>
