@@ -1,5 +1,7 @@
 # Afterbell
 
+![Afterbell](demo/thumbnail.png)
+
 [![test](https://github.com/bertankofon/uniswapv4-afterbell/actions/workflows/test.yml/badge.svg)](https://github.com/bertankofon/uniswapv4-afterbell/actions/workflows/test.yml)
 
 **Session-aware, curator-managed liquidity for tokenized-equity pools on Uniswap v4.**
@@ -185,12 +187,16 @@ anvil                                    # in one terminal
 FOUNDRY_PROFILE=deploy forge script script/DemoDeploy.s.sol --rpc-url http://127.0.0.1:8545 \
   --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
   --broadcast --gas-estimate-multiplier 300
-python3 -m http.server 8090              # then open http://localhost:8090/app/
+python3 -m http.server 8090              # then open http://localhost:8090/app/ (vault: app/vault.html)
 ```
 
 ![Afterbell dashboard](demo/dashboard.png)
 
-`app/index.html` is a single file with no build step, laid out like a curated-vault page. It shows:
+The site has three pages, no build step: a landing page (`app/index.html`) with two small simulations (the session
+clock, and a price jump in an ordinary pool next to Afterbell), the app (`app/vault.html`) and the docs
+(`app/docs.html`). Logo: `app/logo.svg`.
+
+`app/vault.html` is laid out like a curated-vault page. It shows:
 
 - **Headline numbers.** Oracle price, pool price and its gap to the oracle, the session's swap fee, and the vault's value.
 - **Market session.** The session the hook is in, where the oracle's report sits in the US trading day, report age,
@@ -287,7 +293,9 @@ script/
   DeployAfterbell.s.sol     hook at a mined address, default config, pool at the oracle price
   DemoDeploy.s.sol          a complete demo deployment (tokens, oracle, hook, curator, router, seeded vault)
   Afterbell.s.sol           command line for a demo deployment
-app/index.html              dashboard
+app/index.html              landing page
+app/vault.html              dashboard (the app)
+app/docs.html               how it works, in plain language
 demo/                       simulation results, charts, scripted local week
 ```
 

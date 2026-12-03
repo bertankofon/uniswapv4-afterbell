@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Source of demo/thumbnail.png (1200x630): open in a browser at that size and screenshot. -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { background: #06080f; color: #f3efe6; font-family: Geist, sans-serif; position: relative;
+    background-image: radial-gradient(700px 500px at 82% 30%, rgba(70, 86, 160, .28), transparent 60%), radial-gradient(500px 380px at 78% 52%, rgba(226, 179, 102, .12), transparent 60%); }
+  .t { position: absolute; left: 84px; top: 150px; }
+  .eye { font-family: "Geist Mono", monospace; font-size: 15px; letter-spacing: .24em; color: #e2b366; }
+  h1 { font-family: "Instrument Serif", serif; font-weight: 400; font-size: 120px; line-height: 1; margin: 22px 0 0; letter-spacing: -.02em; }
+  p { font-family: "Instrument Serif", serif; font-style: italic; font-size: 46px; margin: 18px 0 0; line-height: 1.1;
+    background: linear-gradient(95deg, #f6dcaa 10%, #e2b366 50%, #c9d3ff 100%); -webkit-background-clip: text; color: transparent; }
+  .s { font-size: 19px; color: rgba(243, 239, 230, .6); margin-top: 26px; }
+  svg { position: absolute; right: 70px; top: 95px; width: 440px; height: 440px; }
+  i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #f3efe6; opacity: .22; }
+</style></head><body>
+<div class="t"><div class="eye">UNISWAP V4 HOOK</div><h1>Afterbell</h1><p>Liquidity that keeps market hours.</p>
+<div class="s">Session-aware liquidity for tokenized stocks</div></div>
+<svg viewBox="0 0 400 400">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe8c2"/><stop offset=".45" stop-color="#e2b366"/><stop offset="1" stop-color="#8f5f1f"/></linearGradient>
+    <mask id="moon"><rect width="400" height="400" fill="#fff"/><circle cx="178" cy="150" r="30" fill="#000"/><circle cx="192" cy="140" r="27" fill="#fff"/></mask>
+  </defs>
+  <circle cx="200" cy="196" r="185" fill="none" stroke="#e2b366" stroke-opacity=".16"/>
+  <circle cx="200" cy="196" r="140" fill="none" stroke="#e2b366" stroke-opacity=".26"/>
+  <line x1="200" y1="30" x2="200" y2="92" stroke="rgba(243,239,230,.2)" stroke-width="1.5"/>
+  <g transform="rotate(4 200 112)">
+    <circle cx="200" cy="96" r="7" fill="none" stroke="url(#metal)" stroke-width="3"/>
+    <line x1="200" y1="230" x2="200" y2="266" stroke="#8f5f1f" stroke-width="3"/><circle cx="196" cy="274" r="11" fill="url(#metal)"/>
+    <path mask="url(#moon)" fill="url(#metal)" d="M200 104c-44 0-72 33-72 76v40l-18 28c-4.5 7 .5 15 8.5 15h163c8 0 13-8 8.5-15l-18-28v-40c0-43-28-76-72-76Z"/>
+  </g>
+</svg>
+<script>for (let k = 0; k < 40; k++) { const s = document.createElement("i"); s.style.left = (k * 97 % 1200) + "px"; s.style.top = (k * 53 % 630) + "px"; document.body.appendChild(s); }</script>
+</body></html>

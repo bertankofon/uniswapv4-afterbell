@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Afterbell: a bell with a crescent moon in its dome. The market after the closing bell. -->
+  <defs>
+    <linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8e2b6"/>
+      <stop offset=".5" stop-color="#e2b366"/>
+      <stop offset="1" stop-color="#a8732a"/>
+    </linearGradient>
+    <mask id="c">
+      <rect width="32" height="32" fill="#fff"/>
+      <circle cx="13.6" cy="12.2" r="3.6" fill="#000"/>
+      <circle cx="15.1" cy="11.2" r="3.2" fill="#fff"/>
+    </mask>
+  </defs>
+  <path mask="url(#c)" fill="url(#m)" d="M16 4.2c-5.2 0-8.6 3.9-8.6 8.9v4.8l-2.2 3.4c-.6.9.1 2 1.1 2h19.4c1 0 1.7-1.1 1.1-2l-2.2-3.4v-4.8c0-5-3.4-8.9-8.6-8.9Z"/>
+  <circle cx="16" cy="27" r="2.3" fill="url(#m)"/>
+</svg>
