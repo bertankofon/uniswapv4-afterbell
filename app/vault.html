@@ -318,19 +318,21 @@
   .ck-mode.live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--good); margin-right: 6px; vertical-align: 1px; animation: live 2.4s ease-in-out infinite; }
   .ck-mode.preview { color: var(--blue); }
   .ck-btns { display: flex; gap: 6px; }
-  .ck-track { position: relative; height: 46px; margin-top: 22px; cursor: grab; touch-action: none; outline: none; }
+  .ck-track { position: relative; margin-top: 22px; cursor: grab; touch-action: none; outline: none; user-select: none; }
   .ck-track:active { cursor: grabbing; }
-  .ck-segs { position: absolute; left: 0; right: 0; top: 14px; height: 18px; display: flex; gap: 2px; }
-  .ck-segs div { height: 100%; border-radius: 4px; background: var(--sc); opacity: .32; transition: opacity .2s; }
-  .ck-segs div.on { opacity: 1; }
-  .ck-nowmark { position: absolute; top: 6px; bottom: 6px; width: 0; border-left: 1.5px dashed var(--ink-2); pointer-events: none; }
-  .ck-nowmark span { position: absolute; top: -14px; left: -11px; font-size: 10px; color: var(--ink-3); }
-  .ck-thumb { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; transition: left .12s ease-out; }
-  .ck-thumb::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: -2px; width: 4px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 15%, transparent); }
-  .ck-thumb span { position: absolute; bottom: -20px; left: 0; transform: translateX(-50%); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); background: var(--card-solid); border: 1px solid var(--line-2); padding: 1px 6px; border-radius: 6px; }
-  .ck-track:focus-visible .ck-thumb::before { box-shadow: 0 0 0 4px var(--blue-soft); }
-  .ck-days { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 26px; font-size: 11.5px; color: var(--ink-3); }
-  .ck-days span { padding-left: 4px; border-left: 1px solid var(--line); }
+  .ck-segs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .ck-segs div { position: relative; height: 64px; border-radius: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--sc) 10%, var(--card-2)); border: 1px solid transparent; transition: background .2s, border-color .2s; overflow: hidden; }
+  .ck-segs div::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--sc); opacity: .45; transition: opacity .2s; }
+  .ck-segs div b { display: block; font-size: 13.5px; font-weight: 500; color: var(--ink-2); white-space: nowrap; transition: color .2s; }
+  .ck-segs div small { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .ck-segs div:hover { background: color-mix(in srgb, var(--sc) 16%, var(--card-2)); }
+  .ck-segs div.on { background: color-mix(in srgb, var(--sc) 22%, var(--card-2)); border-color: var(--sc); }
+  .ck-segs div.on::before { opacity: 1; }
+  .ck-segs div.on b { color: var(--ink); }
+  .ck-segs div em { margin-left: 8px; font-style: normal; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--good); display: inline-flex; align-items: center; gap: 5px; }
+  .ck-segs div em::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--good); animation: live 2.4s ease-in-out infinite; }
+  .ck-track:focus-visible .ck-segs div.on { box-shadow: 0 0 0 3px var(--blue-soft); }
+  @media (max-width: 720px) { .ck-segs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; } .ck-segs div { padding: 10px 8px; height: 58px; } .ck-segs div b { font-size: 11.5px; white-space: normal; line-height: 1.2; } .ck-segs div small { font-size: 11px; } .ck-segs div em { margin-left: 0; display: flex; margin-top: 2px; } .ck-segs div { height: 72px; } }
   .ck-stats { display: grid; grid-template-columns: 1fr 1fr 1fr 1.4fr; gap: 20px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); align-items: end; }
   .ck-v { font-family: var(--serif); font-weight: 500; font-size: 30px; letter-spacing: -.03em; line-height: 1.15; margin-top: 2px; }
   .ck-liq { position: relative; height: 30px; margin-top: 8px; border-radius: 8px; background: var(--card-2); overflow: hidden; }
@@ -422,19 +424,16 @@
           <button class="btn small blue" id="ckApply" hidden>Apply to the pool</button>
         </div>
       </div>
-      <div class="ck-track" id="ckTrack" tabindex="0" role="slider" aria-label="Time of the trading week" aria-valuemin="0" aria-valuemax="671">
+      <div class="ck-track" id="ckTrack" tabindex="0" role="slider" aria-label="Market session" aria-valuemin="0" aria-valuemax="4">
         <div class="ck-segs" id="ckSegs"></div>
-        <div class="ck-nowmark" id="ckNowMark"><span>now</span></div>
-        <div class="ck-thumb" id="ckThumb"><span id="ckThumbLabel"></span></div>
       </div>
-      <div class="ck-days"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div class="ck-stats">
         <div><div class="ck-k">Swap fee</div><div class="ck-v" id="ckFee">–</div></div>
         <div><div class="ck-k">Range</div><div class="ck-v" id="ckRange">–</div></div>
         <div><div class="ck-k">Fee on your trade</div><div class="ck-v" id="ckCost">–</div></div>
         <div class="ck-liqbox"><div class="ck-k">Liquidity around the price</div><div class="ck-liq"><div id="ckLiq"></div><i></i></div></div>
       </div>
-      <div class="ck-note" id="ckNote">Drag through the week. When the price is less reliable, the hook widens the range and raises the fee.</div>
+      <div class="ck-note" id="ckNote">Pick a session. When the price is less reliable, the hook widens the range and raises the fee.</div>
     </div>
   </header>
 
@@ -940,52 +939,53 @@ function nowSlot() {
   const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday);
   return day * 96 + ((Number(parts.hour) % 24) * 60 + Number(parts.minute)) / 15;
 }
+// The clock picks one of the five sessions of the US trading day; the preview is a v11 status (1 to 5) or null (live).
+const ORDER = [1, 2, 3, 4, 5];
+const nowStatus = () => statusAt(Math.floor(nowSlot()));
 const CK = { preview: null };
 function buildClock() {
-  const segs = [];
-  for (let i = 0; i < SLOTS; i++) { const st = statusAt(i); if (segs.length && segs[segs.length - 1].st === st) segs[segs.length - 1].n++; else segs.push({ st, n: 1, from: i }); }
-  $("ckSegs").innerHTML = segs.map((g) => `<div data-st="${g.st}" data-from="${g.from}" data-n="${g.n}" style="flex:${g.n};--sc:${sc(V11_SESSION[g.st])}" title="${V11_NAME[g.st]}"></div>`).join("");
   const track = $("ckTrack");
-  const at = (x) => { const r = track.getBoundingClientRect(); return Math.max(0, Math.min(SLOTS - 1, Math.round(((x - r.left) / r.width) * SLOTS))); };
+  const at = (x) => { const r = track.getBoundingClientRect(); return ORDER[Math.max(0, Math.min(4, Math.floor(((x - r.left) / r.width) * 5)))]; };
   let dragging = false;
-  track.addEventListener("pointerdown", (e) => { dragging = true; track.setPointerCapture(e.pointerId); setPreview(at(e.clientX)); });
-  track.addEventListener("pointermove", (e) => { if (dragging) setPreview(at(e.clientX)); });
+  track.addEventListener("pointerdown", (e) => { dragging = true; track.setPointerCapture(e.pointerId); pick(at(e.clientX)); });
+  track.addEventListener("pointermove", (e) => { if (dragging) pick(at(e.clientX)); });
   track.addEventListener("pointerup", () => (dragging = false));
   track.addEventListener("keydown", (e) => {
-    const cur = CK.preview ?? Math.floor(nowSlot());
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setPreview((cur + (e.key === "ArrowRight" ? 4 : -4) + SLOTS) % SLOTS); }
+    const i = ORDER.indexOf(CK.preview ?? nowStatus());
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); pick(ORDER[(i + (e.key === "ArrowRight" ? 1 : 4)) % 5]); }
     if (e.key === "Escape") setPreview(null);
   });
   $("ckLive").onclick = () => setPreview(null);
   $("ckApply").onclick = applyPreview;
   setInterval(() => CK.preview === null && renderClock(), 30000);
 }
-function setPreview(slot) { CK.preview = slot; renderClock(); updateSwapStatic(); }
+// Picking the session the market is in right now goes back to live.
+function pick(st) { if (st !== CK.preview) setPreview(st === nowStatus() && CK.preview !== null ? null : st); }
+function setPreview(st) { CK.preview = st; renderClock(); updateSwapStatic(); }
 function renderClock() {
   if (!S.sessionParams) return;
-  const live = CK.preview === null, now = nowSlot();
-  const slot = live ? Math.floor(now) : CK.preview;
-  // Live: what the hook is doing right now (the oracle's session, halts and reopens included). Preview: the calendar.
-  const st = statusAt(slot);
+  const live = CK.preview === null, nowSt = nowStatus();
+  const st = live ? nowSt : CK.preview;
+  // Live: what the hook is doing right now (the oracle's session, halts and reopens included). Preview: that session's playbook.
   const sess = live ? S.session : V11_SESSION[st];
   const p = S.sessionParams[sess];
   const fee = live ? S.fee : p.fee;
   const name = live ? SESSIONS[S.session].name : V11_NAME[st];
   $("clock").style.setProperty("--sc", sc(sess));
-  $("ckTime").textContent = live ? slotLabel(Math.floor(now)) + " ET" : slotLabel(slot) + " ET";
-  $("ckPill").textContent = name;
+  $("ckTime").textContent = live ? slotLabel(Math.floor(nowSlot())) + " ET" : V11_NAME[st];
+  $("ckPill").textContent = live ? name : "Preview";
   $("ckPill").style.setProperty("--sc", sc(sess));
-  $("ckMode").textContent = live ? "Live" : "Preview";
+  $("ckMode").textContent = live ? "Live" : "Not live: what the pool would do";
   $("ckMode").className = "ck-mode " + (live ? "live" : "preview");
   $("ckLive").hidden = live;
   const canApply = !live && (chainId === LOCAL || isVenue());
   $("ckApply").hidden = !canApply;
-  $("ckThumb").style.left = (slot / SLOTS) * 100 + "%";
-  $("ckThumbLabel").textContent = slotLabel(slot);
-  $("ckNowMark").style.left = (now / SLOTS) * 100 + "%";
-  [...$("ckSegs").children].forEach((el) => { const from = Number(el.dataset.from), n = Number(el.dataset.n); el.classList.toggle("on", slot >= from && slot < from + n); });
-  $("ckTrack").setAttribute("aria-valuenow", String(slot));
-  $("ckTrack").setAttribute("aria-valuetext", `${slotLabel(slot)}, ${name}`);
+  $("ckSegs").innerHTML = ORDER.map((s) => {
+    const q = S.sessionParams[V11_SESSION[s]];
+    return `<div class="${s === st ? "on" : ""}" style="--sc:${sc(V11_SESSION[s])}"><b>${V11_NAME[s]}</b><small>${feePct(q.fee)} fee${s === nowSt ? "<em>now</em>" : ""}</small></div>`;
+  }).join("");
+  $("ckTrack").setAttribute("aria-valuenow", String(ORDER.indexOf(st)));
+  $("ckTrack").setAttribute("aria-valuetext", name);
   const pulled = sess === 4;
   setNum($("ckFee"), pulled ? 0 : fee / 1e4, (x) => (pulled ? "—" : x.toFixed(2) + "%"));
   const pct = pulled ? 0 : (Math.pow(1.0001, Number(p.halfWidth)) - 1) * 100;
@@ -995,11 +995,11 @@ function renderClock() {
   const value = dir === "buy" ? v : v * (S.oracle ?? S.pool);
   setNum($("ckCost"), pulled ? 0 : (value * fee) / 1e6, (x) => (pulled ? "—" : usd(x)));
   $("ckNote").textContent = live
-    ? (S.session === 4 ? "Trading is paused right now. LPs can still withdraw." : `Now: ${name}. Drag through the week to see how the pool changes.`)
-    : (canApply ? `Preview of ${name}. Apply it to publish an oracle report with this session and watch the pool follow.` : `At ${slotLabel(slot)} the pool would charge ${(fee / 1e4).toFixed(2)}% and spread liquidity ±${pct.toFixed(1)}%.`);
+    ? (S.session === 4 ? "Trading is paused right now. LPs can still withdraw." : `Now: ${name}. Pick another session to see how the pool would change.`)
+    : (canApply ? `Preview of ${name}. Apply it to publish an oracle report with this session and watch the pool follow.` : `In ${name} the pool charges ${(fee / 1e4).toFixed(2)}% and spreads liquidity ±${pct.toFixed(1)}%.`);
 }
 async function applyPreview() {
-  const st = statusAt(CK.preview);
+  const st = CK.preview;
   const mid = BigInt(Math.round((S.report.mid || S.pool) * 100)) * 10n ** 16n;
   await send(`Published a ${V11_NAME[st]} report`, { address: d.oracle, abi: oracleAbi, functionName: "push", args: [st, mid, 10n] }, null, "Publish", $("ckApply"));
   await send("Pool updated", { address: d.hook, abi: hookAbi, functionName: "poke" }, () => `Now in ${V11_NAME[st]}`, "Poke", $("ckApply"));
@@ -1517,7 +1517,7 @@ function updateSwapStatic() {
   const mx = $("max"); if (mx) mx.onclick = () => { $("amountIn").value = String(Math.floor(bal * 100) / 100); quoteSoon(); };
   $("outBal").textContent = account ? `${compact(dir === "buy" ? S.myStock : S.myUsd)} ${outTok().sym}` : "";
   $("dFee").innerHTML = `<span class="dot" style="background:${sc(S.session)}"></span>${feePct(S.fee)}${S.session === 5 ? " surge" : ""}`;
-  if (CK.preview !== null) { const st = statusAt(CK.preview), pf = S.sessionParams[V11_SESSION[st]].fee; $("dFee").innerHTML += ` <span class="faint">· ${feePct(pf)} at ${slotLabel(CK.preview)}</span>`; }
+  if (CK.preview !== null) { const st = CK.preview, pf = S.sessionParams[V11_SESSION[st]].fee; $("dFee").innerHTML += ` <span class="faint">· ${feePct(pf)} in ${V11_NAME[st]}</span>`; }
   if (S.sessionParams) renderClock();
   const v = Number($("amountIn").value.replace(/,/g, "")) || 0;
   const mark = S.oracle ?? S.pool;

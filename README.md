@@ -219,8 +219,9 @@ After each transaction a notification lists what the hook did inside it, for exa
 re-centring that a normal pool would not show.
 
 On the live site anyone can trade: connect a wallet, take test ETH from a Unichain Sepolia faucet, mint test USDC and
-stock with one click, and buy or sell on any of the four markets. The **market clock** under the headline lets you drag
-through the trading week to preview each session's fee, range and the cost of a trade; the venue's wallet (and a local
+stock with one click, and buy or sell on any of the four markets. The **market clock** under the headline shows the
+live New York session and lets you pick any of the five (pre-market, regular, post-market, overnight, weekend) to
+preview its fee, range and the cost of a trade; the venue's wallet (and a local
 chain) can also apply the previewed session to the pool.
 
 On a local chain the **market controls** publish v11 oracle reports, halts and resumes, poke, claim fees and move the
