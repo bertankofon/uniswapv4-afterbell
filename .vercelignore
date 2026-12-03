@@ -1,0 +1,6 @@
+# The website is static HTML in app/, plus the deployment addresses it reads and the images the README uses.
+/*
+!app
+!deployments
+!demo
+!vercel.json

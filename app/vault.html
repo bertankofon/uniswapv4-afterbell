@@ -531,7 +531,9 @@ import { privateKeyToAccount } from "https://esm.sh/viem@2.21.55/accounts";
 
 // ------------------------------------------------------------------ setup
 const params = new URLSearchParams(location.search);
-const RPC = params.get("rpc") || "http://127.0.0.1:8545";
+// Locally the app drives an anvil chain; served from anywhere else it reads the live Unichain Sepolia deployment.
+const LOCAL_HOST = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) || location.protocol === "file:";
+const RPC = params.get("rpc") || (LOCAL_HOST ? "http://127.0.0.1:8545" : "https://sepolia.unichain.org");
 // anvil's first default account: a public test key, only ever used against a local chain
 const ANVIL_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const LOCAL = 31337;
@@ -1280,7 +1282,10 @@ async function quote() {
     $("outUsd").innerHTML = "&nbsp;"; $("rate").textContent = "–";
     btn.disabled = true; btn.textContent = "Enter an amount"; lastQuote = null; return;
   }
-  if (!account) { btn.disabled = true; btn.textContent = "Read-only network"; }
+  if (!account) {
+    btn.disabled = true; btn.textContent = "Read-only network";
+    note.hidden = false; note.innerHTML = `${ICON.info}<span>This is the live Unichain Sepolia deployment, shown read-only. To trade and drive the market, run the app locally (see <a href="docs.html#demo" style="color:inherit;text-decoration:underline">Using the demo</a>).</span>`;
+  }
   try {
     const { result } = await pub.simulateContract({ ...swapReq(amountIn), abi: [...routerAbi, ...errorsAbi], account: account?.address ?? d.hook });
     if (seq !== quoteSeq) return;
@@ -1308,7 +1313,7 @@ async function quote() {
     out.textContent = "–"; out.classList.add("dim"); out.classList.remove("loading");
     $("outUsd").innerHTML = "&nbsp;"; $("rate").textContent = "No quote"; $("dImpact").textContent = "—";
     btn.disabled = true;
-    if (account) { btn.classList.add("bad"); btn.textContent = reason(e); } else btn.textContent = "Read-only network";
+    if (account) { btn.classList.add("bad"); btn.textContent = reason(e); } else { btn.textContent = "Read-only network"; note.hidden = false; }
     if (S.session === 4) { note.hidden = false; note.innerHTML = `${ICON.info}<span>${S.halted ? "The halt relay has paused trading. LPs can still withdraw. On resume the pool reopens with a wide range and a surge fee." : "No fresh price: the oracle's last report is over 10 minutes old, so the hook pauses trading rather than quote a stale price."}${S.halted || !account ? "" : `<br><button class="btn small" id="freshReport" style="margin-top:8px">Publish a fresh report at ${usd(S.report.mid || S.pool)}</button>`}</span>`;
       const fr = $("freshReport");
       if (fr) fr.onclick = () => send(`Published a fresh report at ${usd(S.report.mid || S.pool)}`, { address: d.oracle, abi: oracleAbi, functionName: "push", args: [S.report.status || 2, BigInt(Math.round((S.report.mid || S.pool) * 100)) * 10n ** 16n, 10n] }, () => "Trading can resume", "Publish", fr);
