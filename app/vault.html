@@ -186,6 +186,9 @@
   /* The trade column scrolls on its own: the swap stays in reach while the left side scrolls with the page. */
   .side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 12px; grid-row: span 2; grid-column: 2;
     max-height: calc(100vh - 100px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+  .side > * { flex-shrink: 0; }
+  .side { gap: 8px; } .side .box { padding: 15px 18px; } .side .amount input, .side .amount .out { font-size: 27px; } .steps ol { gap: 4px; }
+  .side .cta { height: 48px; font-size: 15px; border-radius: 10px; }
   .side::-webkit-scrollbar { width: 6px; } .side::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; }
   .side .seg { display: flex; }
   .side .seg button { flex: 1; height: 32px; font-size: 14px; }
@@ -405,10 +408,10 @@
         <span id="hookAddr">0x…</span>
       </button>
       <span id="metaNet">–</span>
-      <span id="metaCurator">Curator</span>
-      <span id="metaPair">–</span>
+      <span id="metaCurator" hidden>Curator</span>
+      <span id="metaPair" hidden>–</span>
     </div>
-    <p class="desc" id="desc">Liquidity that follows the market's clock: the hook re-prices this pool from the oracle before every trade.</p>
+    <p class="desc" id="desc" hidden>Liquidity that follows the market's clock: the hook re-prices this pool from the oracle before every trade.</p>
     <div class="metrics">
       <div class="metric"><div class="k">Oracle price</div><div class="v" id="mOracle">–</div><div class="s" id="mOracleS">&nbsp;</div></div>
       <div class="metric"><div class="k">Pool price</div><div class="v" id="mPool">–</div><div class="s" id="mPoolS">&nbsp;</div></div>
@@ -470,7 +473,6 @@
         <div><span>Rate</span><span id="rate">–</span></div>
         <div><span>Session fee</span><span id="dFee">–</span></div>
         <div><span>Price vs oracle</span><span id="dImpact">–</span></div>
-        <div><span>Route</span><span>Uniswap v4 · Afterbell hook</span></div>
       </div>
     </div>
     <button class="cta" id="swapBtn" disabled>Enter an amount</button>
@@ -511,12 +513,12 @@
 
   <div class="main">
     <div class="tabs" id="tabs">
-      <a href="#overview" class="on">Overview</a><a href="#sessions">Sessions</a><a href="#liquidity">Liquidity</a><a href="#roles">Roles</a><a href="#activity">Activity</a>
+      <a href="#overview" class="on">Price</a><a href="#liquidity">Liquidity</a><a href="#activity">Activity</a>
     </div>
 
     <section class="sec" id="overview">
-      <h2>Overview</h2>
-      <div class="card">
+      <h2>Price</h2>
+      <div class="card" hidden>
         <div class="cardhead">
           <div><h3>Market session</h3><div class="big" id="sessName">–</div><div class="sub" id="sessSub">&nbsp;</div></div>
           <span class="tag" id="sessTag">–</span>
@@ -538,7 +540,7 @@
       </div>
     </section>
 
-    <section class="sec" id="sessions">
+    <section class="sec" id="sessions" hidden>
       <h2>Sessions</h2>
       <div class="card">
         <div class="cardhead"><div><h3>Session playbook</h3><div class="sub">Fee and range width per session, set by the curator within the venue's bounds</div></div></div>
@@ -562,7 +564,7 @@
           <div><span>Your share</span><span id="myShare">–</span></div>
         </div>
       </div>
-      <div class="card">
+      <div class="card" hidden>
         <div class="cardhead"><div><h3>Fees</h3></div></div>
         <div class="kv">
           <div><span>Performance fee</span><span id="perf">–</span></div>
@@ -573,7 +575,7 @@
       </div>
     </section>
 
-    <section class="sec" id="roles">
+    <section class="sec" id="roles" hidden>
       <h2>Roles</h2>
       <div class="card">
         <div class="kv">
@@ -1068,6 +1070,8 @@ function renderSteps() {
   $("st1").classList.toggle("done", !!account);
   $("st2").classList.toggle("done", !!account && S.myEth > 0);
   $("st3").classList.toggle("done", !!account && (S.myUsd > 0 || S.myStock > 0));
+  // Once the wallet is set up the checklist has done its job: leave the swap on its own.
+  $("steps").hidden = !!account && S.myEth > 0 && (S.myUsd > 0 || S.myStock > 0);
 }
 
 function renderStatic() {
