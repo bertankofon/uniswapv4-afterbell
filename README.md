@@ -220,13 +220,38 @@ On a local chain the **market controls** publish v11 oracle reports, halts and r
 clock. The key above is anvil's public test key. Pass `?rpc=` for another network (read-only) and `?theme=light` or
 `?theme=dark` to pick a theme.
 
-### Testnet
+### Testnet: live on Unichain Sepolia
+
+Afterbell is deployed on **Unichain Sepolia** (chain 1301) against Uniswap's own v4 PoolManager, with a seeded vault
+(1,000 xDEMO and $200,000). Addresses are also in `deployments/1301.json`; every transaction is in
+`broadcast/DemoDeploy.s.sol/1301/`.
+
+| Contract | Address |
+|---|---|
+| Hook (`AfterbellHook`) | [`0xd03644cC19798Be992EF760C086fb928A0836a80`](https://sepolia.uniscan.xyz/address/0xd03644cC19798Be992EF760C086fb928A0836a80) |
+| Curator (`AfterbellCurator`, 1 h timelock) | [`0x73F2020a70f3780De9F9DdD907D9b95d77154ee4`](https://sepolia.uniscan.xyz/address/0x73F2020a70f3780De9F9DdD907D9b95d77154ee4) |
+| LP shares (`AfterbellShares`) | [`0xd4688727F2C4AC222E6584D83ACC1F4C0C887038`](https://sepolia.uniscan.xyz/address/0xd4688727F2C4AC222E6584D83ACC1F4C0C887038) |
+| Lens | [`0x2172467a9DDd3AAed527c0d5265384f38915B19f`](https://sepolia.uniscan.xyz/address/0x2172467a9DDd3AAed527c0d5265384f38915B19f) |
+| Oracle (mock, v11 format) | [`0x8Fa9DAD7daC3ff7d71fb82a5AaAfb1Bcd9315E66`](https://sepolia.uniscan.xyz/address/0x8Fa9DAD7daC3ff7d71fb82a5AaAfb1Bcd9315E66) |
+| Test stock `xDEMO` | [`0x3fc87e550EB01a1e85C529BADD912038552DFfF4`](https://sepolia.uniscan.xyz/address/0x3fc87e550EB01a1e85C529BADD912038552DFfF4) |
+| Test dollar `dUSD` | [`0xFa50F33557C3D2Bbe62ee54e4d64BDCd91E8a3f1`](https://sepolia.uniscan.xyz/address/0xFa50F33557C3D2Bbe62ee54e4d64BDCd91E8a3f1) |
+| Swap router (`PoolSwapTest`) | [`0xd40885458bb3150B9f63623DAebF83f7a2B3fBA3`](https://sepolia.uniscan.xyz/address/0xd40885458bb3150B9f63623DAebF83f7a2B3fBA3) |
+| Uniswap v4 PoolManager | [`0x00B036B58a818B1BC34d502D3fE730Db729e62AC`](https://sepolia.uniscan.xyz/address/0x00B036B58a818B1BC34d502D3fE730Db729e62AC) |
+
+Nobody publishes oracle reports to a testnet demo between visits, so on public testnets the demo deploy lets the venue
+accept reports up to 7 days old (`setTiming`) instead of 10 minutes; locally the 10-minute rule applies. Open the app
+read-only against it with `app/vault.html?rpc=https://sepolia.unichain.org`.
+
+To deploy your own:
 
 ```bash
 FOUNDRY_PROFILE=deploy forge script script/DemoDeploy.s.sol --rpc-url https://sepolia.unichain.org \
-  --account <your keystore> --broadcast --gas-estimate-multiplier 300
+  --account <your keystore> --broadcast --gas-estimate-multiplier 200 --slow
 forge script script/Afterbell.s.sol --sig "status()" --rpc-url https://sepolia.unichain.org
 ```
+
+The whole deploy is 31 transactions, about 14M gas. Keep the multiplier at 200: the hook's deployment uses 6.7M gas,
+and at 300 its gas limit goes over Unichain's per-transaction cap.
 
 `DemoDeploy` knows Uniswap's PoolManager on Unichain Sepolia, Base Sepolia, Sepolia and Arbitrum Sepolia.
 `script/Afterbell.s.sol` drives a deployment: `status`, `market(status, cents)`, `buy`, `sell`, `halt`, `resume`,
