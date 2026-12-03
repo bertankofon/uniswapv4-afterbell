@@ -1,0 +1,24 @@
+name: oracle relay
+
+# Feeds the Unichain Sepolia demo oracles with real prices and the New York session (script/relay.py).
+# Needs the repository secret RELAYER_PRIVATE_KEY: the key of the account that deployed the demo (the oracles' owner).
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: oracle-relay
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Push prices and sessions
+        env:
+          RELAYER_PRIVATE_KEY: ${{ secrets.RELAYER_PRIVATE_KEY }}
+        run: python3 script/relay.py
