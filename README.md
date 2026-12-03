@@ -190,23 +190,22 @@ python3 -m http.server 8090              # then open http://localhost:8090/app/
 
 ![Afterbell dashboard](demo/dashboard.png)
 
-`app/index.html` is a single file with no build step. The page takes its colour from the market session: a warm
-glow in regular hours, dusk after hours, night blue overnight, red during a halt, violet while the pool reopens. It shows:
+`app/index.html` is a single file with no build step. It shows:
 
 - **Market clock.** A 24-hour dial of the New York trading day with the oracle's session lit up. During a reopen an
   outer ring runs down as the surge fee decays.
 - **Swap.** A swap card with a live quote as you type. If the trade would make the hook re-centre first, the quote
   already includes that.
-- **Price chart.** Oracle and pool price over time, with the sessions shaded behind. Hover for each step.
+- **Price chart.** Oracle and pool price over time, with a strip coloured by session. Hover for each step.
 - **Liquidity chart.** The main and limit ranges around the oracle.
 - **Session playbook.** Every session's fee and range width, with the live one highlighted.
 - **Vault.** Total value, the split between the two tokens, the performance fee and the curator's unclaimed fees.
-- **Tape.** Swaps and every hook action, in plain words, plus a ticker along the top.
+- **Activity.** Swaps and every hook action, in plain words.
 
 After each transaction a notification lists what the hook did inside it, for example the free price move and the
 re-centring that a normal pool would not show.
 
-On a local chain the **market desk** publishes v11 oracle reports, halts and resumes, pokes, claims fees and moves the
+On a local chain the **market controls** publish v11 oracle reports, halts and resumes, poke, claim fees and move the
 clock. The key above is anvil's public test key. Pass `?rpc=` for another network (read-only) and `?theme=light` or
 `?theme=dark` to pick a theme.
 
