@@ -4,7 +4,8 @@ name: oracle relay
 # Needs the repository secret RELAYER_PRIVATE_KEY: the key of the account that deployed the demo (the oracles' owner).
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    # Off the top of the hour: GitHub delays or drops runs scheduled at busy minutes.
+    - cron: "7-59/10 * * * *"
   workflow_dispatch:
 
 concurrency:
