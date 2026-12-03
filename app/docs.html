@@ -340,7 +340,7 @@
 
     <section id="sessions">
       <h2>Sessions</h2>
-      <p class="intro">The demo's settings. "Range" is how far the liquidity spreads on each side of the price.</p>
+      <p class="intro">The default settings. "Range" is how far the liquidity spreads on each side of the price.</p>
       <div class="card">
         <table>
           <thead><tr><th>Session</th><th>Fee</th><th>Range</th><th class="hide-sm">Why</th></tr></thead>
@@ -417,21 +417,26 @@
 
     <section id="demo">
       <h2>Using the demo</h2>
-      <p class="intro">Online, the app shows the live deployment on Unichain Sepolia, read-only. Run it locally against a test chain and the <b style="font-weight:500">market controls</b> on the right play the parts that would be outside parties in real life.</p>
+      <p class="intro">Two ways to try it: the live testnet site, or a local chain where you also play the oracle and the venue.</p>
       <div class="card">
+        <h3>On the live site (Unichain Sepolia)</h3>
         <table>
           <tbody>
-            <tr><td class="nw" style="width:150px">Oracle report</td><td class="muted">Publish a price and market status, like the oracle would.</td></tr>
-            <tr><td class="nw">Trading halt</td><td class="muted">Flip the halt switch, like the halt relay would.</td></tr>
-            <tr><td class="nw">Poke</td><td class="muted">Ask the hook to rebalance without trading, like a keeper.</td></tr>
-            <tr><td class="nw">Clock</td><td class="muted">Move time forward. After 10 minutes without a report the pool pauses itself.</td></tr>
+            <tr><td class="nw" style="width:150px">1. Connect</td><td class="muted">Any browser wallet. The app switches it to Unichain Sepolia.</td></tr>
+            <tr><td class="nw">2. Gas</td><td class="muted">A little test ETH from a Unichain Sepolia faucet.</td></tr>
+            <tr><td class="nw">3. Test tokens</td><td class="muted">"Get USDC + stock" mints test USDC and test shares to your wallet.</td></tr>
+            <tr><td class="nw">4. Trade</td><td class="muted">Pick TSLA, NVDA, AAPL or AMZN, buy or sell, and read what the hook did in your trade.</td></tr>
           </tbody>
         </table>
-        <p class="muted small" style="margin:20px 0 0">Try it: halt, move the clock 45 minutes, publish a price 6% higher, resume, then buy. A notice shows what the hook did inside your trade.</p>
+        <p class="muted small" style="margin:18px 0 0">Prices are real market data, pushed to each market's oracle every 10 minutes together with the real New York session, so the fee and range you trade against follow the actual market clock.</p>
+      </div>
+      <div class="card">
+        <h3>Locally, with every control</h3>
+        <p class="muted small">On a local chain the market controls play the outside parties: publish an oracle report, flip the trading halt, poke the hook, and move the clock. Try: halt, move the clock 45 minutes, publish a price 6% higher, resume, then buy.</p>
         <pre><code>anvil
 FOUNDRY_PROFILE=deploy forge script script/DemoDeploy.s.sol --rpc-url http://127.0.0.1:8545 \
   --private-key &lt;anvil key&gt; --broadcast --gas-estimate-multiplier 300
-python3 -m http.server 8090   # open http://localhost:8090/app/</code></pre>
+python3 -m http.server 8090   # open http://localhost:8090/app/vault.html</code></pre>
       </div>
     </section>
 
