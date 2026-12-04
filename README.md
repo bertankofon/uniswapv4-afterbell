@@ -396,7 +396,13 @@ and maths split) found three more, also fixed with regression tests:
 
 ## Partner integrations
 
-No partner integrations.
+**Unichain.** Afterbell is deployed and live on Unichain Sepolia (chain 1301) against Uniswap's own v4 PoolManager
+there: four tokenized-stock markets (TSLA, NVDA, AAPL, AMZN test tokens against a test USDC), each with its own
+oracle, hook, timelocked curator and seeded vault, fed real prices and the New York session every 10 minutes, and
+tradeable from the live site. Addresses are in [Testnet: live on Unichain Sepolia](#testnet-live-on-unichain-sepolia).
+
+No other partner integrations. The oracle interface follows the Chainlink Data Streams v11 report format, but the demo
+is not connected to a live Chainlink feed.
 
 ## Credits
 
