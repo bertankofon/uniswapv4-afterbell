@@ -1,22 +1,19 @@
 <!doctype html>
-<!-- Source of demo/thumbnail.png (1200x630): open in a browser at that size and screenshot. -->
+<!-- Source of demo/thumbnail.png (1600x900): a centred layout, so any crop (16:9 card, square, portrait preview) keeps the bell and the name. -->
 <html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono&family=Bricolage+Grotesque:opsz,wght@12..96,500..700&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  html, body { margin: 0; width: 1600px; height: 900px; overflow: hidden; }
   body { background: #06080f; color: #f3efe6; font-family: Inter, sans-serif; position: relative;
-    background-image: radial-gradient(700px 500px at 82% 30%, rgba(70, 86, 160, .28), transparent 60%), radial-gradient(500px 380px at 78% 52%, rgba(226, 179, 102, .12), transparent 60%); }
-  .t { position: absolute; left: 84px; top: 150px; }
-  .eye { font-family: "JetBrains Mono", monospace; font-size: 15px; letter-spacing: .08em; color: #e0b062; }
-  h1 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 116px; line-height: 1; margin: 22px 0 0; letter-spacing: -.045em; }
-  p { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 44px; letter-spacing: -.035em; margin: 14px 0 0; line-height: 1.05; color: #e0b062; max-width: 560px; }
-  .s { font-size: 19px; color: rgba(243, 239, 230, .6); margin-top: 26px; }
-  svg { position: absolute; right: 70px; top: 95px; width: 440px; height: 440px; }
+    background-image: radial-gradient(760px 520px at 50% 34%, rgba(70, 86, 160, .30), transparent 62%), radial-gradient(520px 360px at 50% 40%, rgba(226, 179, 102, .14), transparent 60%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .bell { width: 330px; height: 330px; margin-bottom: -6px; }
+  h1 { font-family: "Bricolage Grotesque", sans-serif; font-weight: 650; font-size: 150px; line-height: 1; margin: 0; letter-spacing: -.045em; }
+  p { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: 52px; letter-spacing: -.03em; margin: 18px 0 0; line-height: 1.05; color: #e0b062; }
+  .eye { font-family: "JetBrains Mono", monospace; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; color: rgba(243, 239, 230, .55); margin-top: 30px; }
   i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #f3efe6; opacity: .22; }
 </style></head><body>
-<div class="t"><div class="eye">Uniswap v4 hook</div><h1>Afterbell</h1><p>Liquidity that keeps<br>market hours.</p>
-<div class="s">Session-aware liquidity for tokenized stocks</div></div>
-<svg viewBox="0 0 400 400">
+<svg class="bell" viewBox="0 0 400 400">
   <defs>
     <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe8c2"/><stop offset=".45" stop-color="#e2b366"/><stop offset="1" stop-color="#8f5f1f"/></linearGradient>
     <mask id="moon"><rect width="400" height="400" fill="#fff"/><circle cx="178" cy="150" r="30" fill="#000"/><circle cx="192" cy="140" r="27" fill="#fff"/></mask>
@@ -30,5 +27,8 @@
     <path mask="url(#moon)" fill="url(#metal)" d="M200 104c-44 0-72 33-72 76v40l-18 28c-4.5 7 .5 15 8.5 15h163c8 0 13-8 8.5-15l-18-28v-40c0-43-28-76-72-76Z"/>
   </g>
 </svg>
-<script>for (let k = 0; k < 40; k++) { const s = document.createElement("i"); s.style.left = (k * 97 % 1200) + "px"; s.style.top = (k * 53 % 630) + "px"; document.body.appendChild(s); }</script>
+<h1>Afterbell</h1>
+<p>Liquidity that keeps market hours.</p>
+<div class="eye">Uniswap v4 hook · tokenized stocks</div>
+<script>for (let k = 0; k < 56; k++) { const s = document.createElement("i"); s.style.left = (k * 131 % 1600) + "px"; s.style.top = (k * 71 % 900) + "px"; document.body.appendChild(s); }</script>
 </body></html>
