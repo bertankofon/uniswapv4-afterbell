@@ -337,15 +337,16 @@
   .ck-segs div.on b { color: var(--ink); }
   .ck-segs div em { margin-left: 8px; font-style: normal; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--good); display: inline-flex; align-items: center; gap: 5px; }
   .ck-segs div em::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--good); animation: live 2.4s ease-in-out infinite; }
-  .ck-rail { position: relative; height: 8px; margin: 24px 10% 0; border-radius: 4px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); }
-  .ck-rail i { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--line-2); }
-  .ck-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--sc); opacity: .75; transition: width .35s cubic-bezier(.3, .9, .3, 1), background .3s; }
-  .ck-knob { position: absolute; top: 50%; width: 52px; height: 32px; margin: -16px 0 0 -26px; border-radius: 999px; display: grid; place-items: center; cursor: grab;
-    background: var(--ink); color: #0b0d14; border: 3px solid var(--sc); box-shadow: 0 4px 14px rgba(0, 0, 0, .45), 0 0 0 5px color-mix(in srgb, var(--sc) 25%, transparent);
-    transition: left .35s cubic-bezier(.3, .9, .3, 1), border-color .3s, transform .15s, box-shadow .2s; }
-  .ck-knob svg { width: 20px; height: 20px; }
-  .ck-knob:hover { transform: scale(1.06); box-shadow: 0 4px 16px rgba(0, 0, 0, .5), 0 0 0 8px color-mix(in srgb, var(--sc) 26%, transparent); }
-  .ck-track.drag .ck-knob, .ck-track.drag .ck-fill { transition: background .3s, box-shadow .2s; }
+  .ck-rail { position: relative; height: 4px; margin: 26px 10% 0; border-radius: 2px; background: var(--line-2); }
+  .ck-rail i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--card); border: 2px solid var(--line-2); z-index: 1; transition: border-color .3s, background .3s; }
+  .ck-rail i.on { border-color: var(--blue); background: var(--blue); }
+  .ck-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--blue); transition: width .35s cubic-bezier(.3, .9, .3, 1); }
+  .ck-knob { position: absolute; top: 50%; z-index: 2; width: 44px; height: 28px; margin: -14px 0 0 -22px; border-radius: 999px; display: grid; place-items: center; cursor: grab;
+    background: var(--blue); color: var(--blue-ink); box-shadow: 0 3px 12px rgba(0, 0, 0, .45), 0 0 0 4px color-mix(in srgb, var(--blue) 20%, transparent);
+    transition: left .35s cubic-bezier(.3, .9, .3, 1), transform .15s, box-shadow .2s; }
+  .ck-knob svg { width: 17px; height: 17px; }
+  .ck-knob:hover { transform: scale(1.06); box-shadow: 0 4px 16px rgba(0, 0, 0, .5), 0 0 0 7px color-mix(in srgb, var(--blue) 24%, transparent); }
+  .ck-track.drag .ck-knob, .ck-track.drag .ck-fill { transition: box-shadow .2s; }
   .ck-track.drag .ck-knob { transform: scale(1.1); cursor: grabbing; }
   .ck-knob.nudge { animation: nudge 1.6s ease-in-out .6s 2; }
   @keyframes nudge { 0%, 100% { translate: 0; } 25% { translate: -14px; } 60% { translate: 14px; } }
@@ -971,7 +972,11 @@ function buildClock() {
   const at = (x) => ORDER[Math.floor(frac(x) * 5)];
   // While dragging the knob follows the pointer freely (between the first and last session's centre); on release it
   // settles on the centre of the session it is over.
-  const follow = (x) => { const f = Math.max(0.1, Math.min(0.9, frac(x))) * 100; $("ckKnob").style.left = f + "%"; $("ckFill").style.width = ((f - 10) / 80) * 100 + "%"; };
+  const follow = (x) => {
+    const r = $("ckKnob").parentElement.getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (x - r.left) / r.width)) * 100;
+    $("ckKnob").style.left = f + "%"; $("ckFill").style.width = f + "%";
+  };
   let dragging = false;
   setTimeout(() => $("ckKnob").classList.add("nudge"), 400);
   track.addEventListener("pointerdown", (e) => { $("ckHint").classList.add("gone"); $("ckKnob").classList.remove("nudge"); dragging = true; track.classList.add("drag"); track.setPointerCapture(e.pointerId); pick(at(e.clientX)); follow(e.clientX); });
@@ -1015,8 +1020,9 @@ function renderClock() {
   }).join("");
   if (!$("ckTrack").classList.contains("drag")) {
     const i = ORDER.indexOf(st);
-    $("ckKnob").style.left = 10 + i * 20 + "%";
+    $("ckKnob").style.left = i * 25 + "%";
     $("ckFill").style.width = i * 25 + "%";
+    $("ckKnob").parentElement.querySelectorAll("i").forEach((t, k) => t.classList.toggle("on", k <= i));
   }
   $("ckTrack").style.setProperty("--sc", sc(sess));
   $("ckTrack").setAttribute("aria-valuenow", String(ORDER.indexOf(st)));
